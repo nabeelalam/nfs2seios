@@ -51,6 +51,28 @@ def metadata_approval():
     return approved_metadata(ROOT, tracked)[0]
 
 
+def horizon_approval():
+    from inject_personal_artwork import HORIZON_PINS
+
+    directory = Path('src/hd/Horizon')
+    for name in ('HorizonAtlasPreview.h', 'HorizonGpuObserver.h'):
+        tracked(directory / name)
+    catalog = tracked(directory / 'HorizonCatalog.h').read_text(encoding='utf-8')
+    entries = re.findall(
+        r'^\{"([^"]+\.ownedz)",(\d+),(\d+),(\d+),[^\n{]+\{[^}]+\},\{([^}]+)\}',
+        catalog, re.M,
+    )
+    pins = {}
+    track_ids = set()
+    for name, track, enabled, size, digest in entries:
+        if enabled != '1' or name in pins or int(track) in track_ids:
+            raise ValueError('Disabled or duplicate bundled horizon catalog entry')
+        track_ids.add(int(track))
+        pins[name] = (int(size), bytes(int(byte, 16) for byte in digest.split(',')).hex())
+    if len(entries) != 7 or track_ids != {0, 2, 3, 4, 5, 6, 7} or pins != HORIZON_PINS:
+        raise ValueError('Bundled horizon catalog differs from local assembly pins')
+
+
 def main():
     value=os.environ.get('NFS_CLASSIC_UI_REQUESTED','false')
     if value not in {'false','true'}:raise ValueError('Classic UI input must be boolean')
@@ -70,6 +92,11 @@ def main():
         raise ValueError('Adaptive race input must be boolean')
     if adaptive == 'true' and not classic:
         raise ValueError('Adaptive race requires the classic prepared sources')
+    horizons = os.environ.get('NFS_BUNDLED_HORIZONS_REQUESTED', 'false')
+    if horizons not in {'false', 'true'}:
+        raise ValueError('Bundled horizons input must be boolean')
+    if horizons == 'true' and (not classic or adaptive != 'true'):
+        raise ValueError('Bundled horizons require widescreen classic sources')
     if classic and os.environ.get('NFS_PUBLISH_RELEASE_REQUESTED','false')=='true':
         raise ValueError('Classic public base requires personal artwork and cannot publish a finished public release')
     if classic:
@@ -79,6 +106,8 @@ def main():
         metadata_fingerprint=metadata_approval()
         if (ROOT/PANORAMA_CATALOG).exists():
             panorama=load_panorama_release(tracked(PANORAMA_CATALOG))
+    if horizons == 'true':
+        horizon_approval()
     if sys.argv[1:]==['--check-only']:return
     if sys.argv[1:]:raise ValueError('Only --check-only is accepted')
     engine='.build/classic-fullmapped'if classic else'.build/fullmapped'
@@ -87,6 +116,8 @@ def main():
     if classic:
         commands[0]+=['--classic-screens','--classic-assets-dir',ASSETS.as_posix()]
         commands[1]+=['--classic-screens','--classic-assets-dir',ASSETS.as_posix(),'--output-dir',renderer]
+    if horizons == 'true':
+        commands[1].append('--bundled-horizons')
     for command in commands:subprocess.run(command,cwd=ROOT,check=True)
     if adaptive == 'true':
         from prepare_adaptive_race import prepare

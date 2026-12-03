@@ -233,6 +233,21 @@ def prepare_full(bounded_rep_words=False, output_dir=None, checked_copy_bundle=F
             text = text.replace(construction, "Game *new_game_ctx = nfs_create_game_context();")
             text = '#include "GameContexts.h"\n' + text
         text = rewrite_casts(text, functions)
+        if path.name == "Methods_13.cpp":
+            start = text.index('Fn(void) Game::_sub_49D9B8()')
+            end = closing(text, text.index('{', start), '{', '}')
+            body = text[start:end+1]
+            needle = 'esp -= 4; _sub_49E8F0(); esp += 4; //call'
+            if body.count(needle) != 1:
+                raise ValueError("Unexpected legacy compressed-file dispatch")
+            body = body.replace(needle, (
+                '{\n'
+                '\tNfsLegacyQfsInput input(uint32_t(eax), uint32_t(to32i(esp+8)));\n'
+                '\teax = static_cast<int32_t>(input.address());\n'
+                '\t' + needle + '\n'
+                '\t}'
+            ))
+            text = '#include "LegacyQfsInput.h"\n' + text[:start] + body + text[end+1:]
         if path.name == "Methods_14.cpp":
             start = text.index('Fn(void) Game::_sub_4B2824()')
             end = closing(text, text.index('{', start), '{', '}')

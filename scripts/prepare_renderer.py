@@ -23,7 +23,13 @@ def frontend_pixel_parts(text):
     return parts
 
 
-def prepare_renderer(classic_screens=False,classic_assets_dir=None,output_dir=None):
+def prepare_renderer(classic_screens=False,classic_assets_dir=None,output_dir=None,horizon_preview_dir=None,bundled_horizons=False):
+    if bundled_horizons:
+        if horizon_preview_dir is not None:
+            raise ValueError("Choose one horizon source")
+        horizon_preview_dir = ROOT / "src/hd/Horizon"
+    if horizon_preview_dir is not None and output_dir is None:
+        raise ValueError("Horizon preview requires a separate new --output-dir")
     build_root=(ROOT/'.build').resolve()
     default_destination=(build_root/'renderer').resolve()
     if classic_screens and output_dir is None:
@@ -143,6 +149,15 @@ def prepare_renderer(classic_screens=False,classic_assets_dir=None,output_dir=No
     text = add_feedback_modal_observer_hooks(text)
     text = add_feedback_modal_scene_renderer_hooks(text)
     copy_feedback_renderer_helpers(dest, FEEDBACK_OBSERVER_HELPERS + FEEDBACK_SCENE_HELPERS)
+    if horizon_preview_dir is not None:
+        from horizon_preview_hooks import add_horizon_preview_hooks, enable_bundle_activation
+        preview = Path(horizon_preview_dir).resolve(strict=True)
+        if not bundled_horizons and not preview.is_relative_to(build_root):
+            raise ValueError("Horizon preview inputs must stay inside the local build directory")
+        text = add_horizon_preview_hooks(text)
+        for name in ("HorizonGpuObserver.h", "HorizonAtlasPreview.h", "HorizonCatalog.h"):
+            header = (preview / name).read_text(encoding="utf-8")
+            (path.parent / name).write_text(enable_bundle_activation(header, name), encoding="utf-8")
     path.write_text('#include "FramePresentation.h"\n' + text)
     if classic_screens:
         from classic_screens_assets import stage_assets
@@ -657,5 +672,7 @@ if __name__ == "__main__":
     parser.add_argument('--classic-screens',action='store_true')
     parser.add_argument('--classic-assets-dir',type=Path)
     parser.add_argument('--output-dir',type=Path,help='new renderer output directory inside .build; required for classic screens')
+    parser.add_argument("--horizon-preview-dir",type=Path,help="local preview headers inside .build")
+    parser.add_argument("--bundled-horizons",action="store_true",help="Include source-only bundle horizon support")
     args=parser.parse_args()
-    prepare_renderer(args.classic_screens,args.classic_assets_dir,args.output_dir)
+    prepare_renderer(args.classic_screens,args.classic_assets_dir,args.output_dir,args.horizon_preview_dir,args.bundled_horizons)

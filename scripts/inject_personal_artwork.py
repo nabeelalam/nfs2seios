@@ -153,8 +153,19 @@ VICTORY_BYTES = _VICTORY_RELEASE["fileBytes"]
 VICTORY_SHA256 = _VICTORY_RELEASE["sha256"]
 
 
+HORIZON_PINS = {
+    "proving-grounds-horizon-draft.ownedz": (1020949, "5a6549cd6590083e7abb47844979e3ba80c073c8d871250fba5e541deef31b8c"),
+    "outback-horizon-draft.ownedz": (873025, "74702f857bd8cb9d67e70e62d3bc91b98d7ccbac1fa4bfa265340c797bd7a882"),
+    "pacific-spirit-horizon-draft.ownedz": (796276, "cd8d4491875e5fba16975a8dde13d37a9e7d5d8cd5290edfcace1c0c9c0cdd78"),
+    "last-resort-horizon-draft.ownedz": (1014892, "1837b63cd4aaa2d8c80391fc43e177a3d5f6d216920481ab3b326f113b7da1d0"),
+    "north-country-horizon-draft.ownedz": (946844, "f8ae1dbbd67bc32efdbe92ce164589fac95b4686bc051cc86e16b933a5d10fc6"),
+    "mediterraneo-horizon-draft.ownedz": (793940, "970dbcb4cdbf01e9ff8c2b1a4ac48168f4e50a2a855fc65b23711872456a2d57"),
+    "mystic-peaks-horizon-draft.ownedz": (946020, "3740d2a39b6e39d042f596d2b034cf723a1ee3a76db83145a8353e5b78b6f400"),
+}
+
+
 def resource_pins():
-    return {RESOURCE: (TEMPLATE_BYTES, TEMPLATE_SHA256),
+    return {**HORIZON_PINS, RESOURCE: (TEMPLATE_BYTES, TEMPLATE_SHA256),
             CLASS_PICTURE_RESOURCE: (CLASS_PICTURE_BYTES, CLASS_PICTURE_SHA256),
             HISTORY_RESOURCE: (HISTORY_BYTES, HISTORY_SHA256),
             VICTORY_RESOURCE: (VICTORY_BYTES, VICTORY_SHA256),
@@ -430,7 +441,7 @@ def inspect(path, allow_resource=False, required_artwork_sha256=None, required_r
                     unpackedBytes=total, comment=z.comment)
 
 
-def inject(base_ipa, base_sha256, template, output, intro=None, track_info=None, car_info=None, player_photo=None, track_badge=None, wide_menu=None, results_backdrop=None, slideshow=None, slideshow_footer=None, history=None, class_picture=None, location_photo=None, history_panoramas_dir=None, credits=None, victory=None, slideshow_panorama=None):
+def inject(base_ipa, base_sha256, template, output, intro=None, track_info=None, car_info=None, player_photo=None, track_badge=None, wide_menu=None, results_backdrop=None, slideshow=None, slideshow_footer=None, history=None, class_picture=None, location_photo=None, history_panoramas_dir=None, credits=None, victory=None, slideshow_panorama=None, horizon_dir=None):
     require(slideshow_panorama is None or (_SLIDESHOW_PANORAMA_RELEASE is not None and slideshow is not None and slideshow_footer is not None),
             "Slideshow panorama requires its approved pin and matching photo/footer pair")
     require((history is None) == (history_panoramas_dir is None),
@@ -564,6 +575,19 @@ def inject(base_ipa, base_sha256, template, output, intro=None, track_info=None,
                     "Wrong or mutated History panorama")
             extra_inputs[path] = expected
             artwork_inputs[name] = data
+    if horizon_dir is not None:
+        folder = Path(horizon_dir).resolve(strict=True)
+        require(folder.is_dir(), "Expected horizon pack directory")
+        for name, (size, expected) in HORIZON_PINS.items():
+            path = folder / name
+            require(not path.is_symlink() and path.is_file() and path != target,
+                    "Expected regular horizon pack")
+            with path.open("rb") as stream:
+                data = stream.read(size + 1)
+            require(len(data) == size and hashlib.sha256(data).hexdigest() == expected,
+                    f"Wrong or mutated horizon pack: {name}")
+            extra_inputs[path] = expected
+            artwork_inputs[name] = data
     added_bytes = sum(len(value) for value in artwork_inputs.values())
     require(base.stat().st_size <= MAX_IPA - added_bytes - 65536, "Combined IPA size limit")
     require(digest_file(base) == base_sha256, "Base IPA identity mismatch")
@@ -574,6 +598,8 @@ def inject(base_ipa, base_sha256, template, output, intro=None, track_info=None,
                     if history is not None else {})
     if victory is not None:
         release_pins[VICTORY_RESOURCE] = _VICTORY_RELEASE["metadataSha256"]
+    if horizon_dir is not None:
+        release_pins.update({name: pin for name, (_, pin) in HORIZON_PINS.items()})
     release_sizes = {}
     catalogs = {}
     if slideshow_panorama is not None:
@@ -692,8 +718,9 @@ def main():
     p.add_argument("--history-panoramas-dir", type=Path,
                    help="Folder with all seven pinned panoramas; required with --history")
     p.add_argument("--victory", type=Path, help="Pinned adaptive victory artwork")
+    p.add_argument("--horizon-dir", type=Path, help="Local folder with the seven matching horizon packs")
     args = p.parse_args()
-    print(json.dumps(inject(args.base_ipa, args.base_sha256, args.template, args.output, args.intro, args.track_info, args.car_info, args.player_photo, args.track_badge, args.wide_menu, args.results_backdrop, args.slideshow, args.slideshow_footer, args.history, args.class_picture, args.location_photo, args.history_panoramas_dir, args.credits, args.victory, args.slideshow_panorama), indent=2))
+    print(json.dumps(inject(args.base_ipa, args.base_sha256, args.template, args.output, args.intro, args.track_info, args.car_info, args.player_photo, args.track_badge, args.wide_menu, args.results_backdrop, args.slideshow, args.slideshow_footer, args.history, args.class_picture, args.location_photo, args.history_panoramas_dir, args.credits, args.victory, args.slideshow_panorama, horizon_dir=args.horizon_dir), indent=2))
 
 
 if __name__ == "__main__":

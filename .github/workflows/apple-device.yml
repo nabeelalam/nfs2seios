@@ -8,6 +8,9 @@ on:
       transform_trial:
         type: boolean
         default: false
+      bundled_horizons:
+        type: boolean
+        default: false
       adaptive_race:
         type: boolean
         default: false
@@ -45,6 +48,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
       NFS_BUILD_CONFIGURATION: ${{ inputs.configuration }}
       NFS_TRANSFORM_TRIAL_REQUESTED: ${{ inputs.transform_trial && 'true' || 'false' }}
+      NFS_BUNDLED_HORIZONS_REQUESTED: ${{ inputs.bundled_horizons && 'true' || 'false' }}
       NFS_ADAPTIVE_RACE_REQUESTED: ${{ inputs.adaptive_race && 'true' || 'false' }}
       NFS_CLASSIC_UI_REQUESTED: ${{ inputs.classic_ui && 'true' || 'false' }}
       NFS_PUBLISH_RELEASE_REQUESTED: ${{ inputs.publish_release && 'true' || 'false' }}

@@ -35,6 +35,22 @@ if info["CFBundleExecutable"] == "NFSIISEGame":
     if not info.get("UIFileSharingEnabled") or not info.get("LSSupportsOpeningDocumentsInPlace"):
         raise RuntimeError("Game bundle must expose import storage and diagnostic log in Files")
     resources = validate_game_resources(app, classic_ui=classic_ui)
+horizon_base = (info["CFBundleExecutable"] == "NFSIISEGame"
+                and os.environ.get("NFS_BUNDLED_HORIZONS_REQUESTED") == "true")
+if horizon_base:
+    from inject_personal_artwork import HORIZON_PINS, ReleasePinMatcher
+
+    if not classic_ui:
+        raise RuntimeError("Horizon support requires the classic personal base")
+    if any(path.name.casefold() in HORIZON_PINS for path in app.rglob("*")):
+        raise RuntimeError("Private horizon packs belong in local assembly")
+    matcher = ReleasePinMatcher({name: pin for name, (_, pin) in HORIZON_PINS.items()})
+    with binary.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            matcher.feed(chunk)
+    if matcher.missing:
+        raise RuntimeError("Built executable lacks horizon pack fingerprints: "
+                           + ", ".join(sorted(matcher.missing)))
 validate_bundle_payloads(app)
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -53,5 +69,6 @@ output.with_suffix(".json").write_text(json.dumps({
     "ipa_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
     "configuration": os.environ.get("NFS_BUILD_CONFIGURATION", "unspecified"),
     **({"classic_ui": True, "classic_asset_manifest_sha256": classic_fingerprint, "personal_artwork_required": True, "public_release_ready": False, "package_kind": "classic-public-base-needs-personal-artwork"} if classic_ui else {}),
+    **({"horizon_packs_required_locally": len(HORIZON_PINS)} if horizon_base else {}),
     "personal_signing_required": True, "installation_verified": False, "gameplay_verified": False,
 }, indent=2)+"\n", encoding="utf-8")
