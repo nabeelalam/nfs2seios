@@ -70,7 +70,11 @@ class HistoryDelivery(unittest.TestCase):
             defined = re.search(r"^#define NFS_HISTORY_ARTWORK_" + macro + r" (.+)$",
                                 header, re.MULTILINE)[1]
             self.assertEqual(defined, '"' + value + '"' if macro == "SHA256" else value + "u")
-        self.assertEqual(len(m.resource_pins()), 22 + bool(m._SLIDESHOW_PANORAMA_RELEASE))
+        pins = m.resource_pins()
+        self.assertEqual(len(m.HORIZON_PINS), 7)
+        self.assertEqual({name: pins.get(name) for name in m.HORIZON_PINS}, m.HORIZON_PINS)
+        self.assertEqual(len(pins.keys() - m.HORIZON_PINS.keys()),
+                         22 + bool(m._SLIDESHOW_PANORAMA_RELEASE))
         self.assertEqual([row["sourceIndex"] for row in catalog["panoramas"]], list(range(0, 49, 7)))
 
     def test_pin_matching_across_chunks_and_encodings(self):
