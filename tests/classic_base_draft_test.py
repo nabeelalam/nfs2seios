@@ -21,6 +21,14 @@ class DraftTransferTest(unittest.TestCase):
                 self.assertEqual(set(a.namelist()),{PREFIX+n for n in LICENSES|CLASSIC_LICENSES|{'Info.plist','PkgInfo','NFSIISEGame'}});self.assertEqual(a.read(PREFIX+'NFSIISEGame'),b.read(PREFIX+'NFSIISEGame'))
             self.assertEqual(before,hashlib.sha256(ipa.read_bytes()).hexdigest());self.assertFalse(receipt['personalArtworkPresent']);self.assertFalse(receipt['originalSupportFilesPresent'])
             with self.assertRaisesRegex(ValueError,'overwritten'):prepare(ipa,manifest,source,out)
+    def test_horizon_manifest_requires_compiled_fingerprints(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ipa, manifest, source = self.fixture(folder)
+            data = json.loads(manifest.read_text())
+            data["horizon_packs_required_locally"] = 7
+            manifest.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "lacks horizon pack fingerprints"):
+                prepare(ipa, manifest, source, Path(folder) / "base.zip")
     def test_false_acceptance_or_wrong_source_rejected(self):
         with tempfile.TemporaryDirectory()as folder:
             ipa,manifest,source=self.fixture(folder);out=Path(folder)/'base.zip'

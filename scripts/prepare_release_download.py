@@ -8,7 +8,7 @@ import plistlib
 import re
 import stat
 import zipfile
-from inject_personal_artwork import macho_check
+from inject_personal_artwork import HORIZON_PINS, ReleasePinMatcher, macho_check
 from publication_audit import PATTERNS
 
 PREFIX = "Payload/NFSIISEGame.app/"
@@ -32,6 +32,11 @@ def inspect(ipa, manifest, source, assets_separate=False, unpublished_classic_ba
     extra=set(metadata)-MANIFEST_KEYS
     classic_fields={"classic_ui", "classic_asset_manifest_sha256", "personal_artwork_required", "public_release_ready", "package_kind"}
     if unpublished_classic_base:
+        if "horizon_packs_required_locally" in extra:
+            count = metadata["horizon_packs_required_locally"]
+            if type(count) is not int or count != len(HORIZON_PINS):
+                raise ValueError("Unexpected horizon pack count")
+            extra.remove("horizon_packs_required_locally")
         if extra!=classic_fields or metadata.get("classic_ui") is not True or metadata.get("personal_artwork_required") is not True or metadata.get("public_release_ready") is not False or metadata.get("package_kind")!="classic-public-base-needs-personal-artwork":
             raise ValueError("Unpublished delivery requires an exact unfinished classic base manifest")
     elif not MANIFEST_KEYS.issubset(metadata) or extra not in (set(), {"classic_ui", "classic_asset_manifest_sha256"}):
@@ -69,6 +74,11 @@ def inspect(ipa, manifest, source, assets_separate=False, unpublished_classic_ba
         if info.get("CFBundleIdentifier") != expected["bundle_id"] or info.get("CFBundleExecutable") != expected["executable"] or info.get("UIDeviceFamily") != [2]:
             raise ValueError("Unexpected bundle identity")
         binary = archive.read(PREFIX + "NFSIISEGame")
+        if "horizon_packs_required_locally" in metadata:
+            matcher = ReleasePinMatcher({name: pin for name, (_, pin) in HORIZON_PINS.items()})
+            matcher.feed(binary)
+            if matcher.missing:
+                raise ValueError("Base executable lacks horizon pack fingerprints")
         with io.BytesIO(binary) as stream:
             macho_check(stream.read(32), stream, "NFSIISEGame", main=True)
     if any(pattern.search(manifest.read_bytes()) for pattern in PATTERNS.values()):
