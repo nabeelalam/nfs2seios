@@ -27,7 +27,7 @@ namespace {std::atomic<int> frame_limit{0};}
 extern "C" void nfs_set_frame_limit(int fps){frame_limit.store(fps==30?30:0,std::memory_order_relaxed);}
 extern "C" int nfs_frame_limit(){return frame_limit.load(std::memory_order_relaxed);}
 extern "C" void nfs_wait_frame_slot(){
-    nfs_engine_frame_boundary();
+    nfs_engine_frame_boundary_timed([]()->uint64_t{return SDL_GetTicksNS();});
     // Never sleep UIKit's main queue or its renderer/audio callbacks.
     static thread_local nfs::FramePacer pacer;
     // Unrestricted pacing itself needs no clock query or wait.

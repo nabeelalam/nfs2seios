@@ -12,6 +12,8 @@ void nfs_engine_frame_boundary(void);
 double nfs_engine_cpu_ms_per_frame(void);
 #ifdef __cplusplus
 double nfs_engine_cpu_sample(uint64_t *sample_id);
+void nfs_engine_frame_boundary_timed(uint64_t (*clock_ns)());
+double nfs_engine_cpu_sample_timed(uint64_t *sample_id, uint64_t *start_ns, uint64_t *end_ns);
 #endif
 #ifdef __cplusplus
 }

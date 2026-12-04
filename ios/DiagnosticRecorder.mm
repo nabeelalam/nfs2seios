@@ -113,9 +113,9 @@ static NSURL *recording_folder(){
     self.recording=YES;nfs_sync_diagnostic_capture();nfs_reset_engine_metrics();
     const unsigned build=[[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"] intValue];
 #ifdef NFS_DIAGNOSTIC_SOURCE
-    const auto header=nfs::diagnostic_header(build,NFS_DIAGNOSTIC_SOURCE);
+    const auto header=nfs::diagnostic_header(build,NFS_DIAGNOSTIC_SOURCE,_start);
 #else
-    const auto header=nfs::diagnostic_header(build);
+    const auto header=nfs::diagnostic_header(build,{},_start);
 #endif
     if(![self append:header]){[self stop:@"write_error" notify:YES];return;}
     _display={};
@@ -184,7 +184,7 @@ static NSURL *recording_folder(){
         }
     }
     _frameEpoch=frame.window_epoch;_frameDrops=frame.dropped_total;
-    sample.game_cpu_ms=nfs_engine_cpu_sample(&sample.game_cpu_id);
+    sample.game_cpu_ms=nfs_engine_cpu_sample_timed(&sample.game_cpu_id,&sample.game_cpu_start_ns,&sample.game_cpu_end_ns);
     sample.logical_cores=unsigned(SDL_max(1,SDL_GetNumLogicalCPUCores()));
     struct rusage usage{};double process=-1;
     if(getrusage(RUSAGE_SELF,&usage)==0)process=usage.ru_utime.tv_sec+usage.ru_stime.tv_sec+(usage.ru_utime.tv_usec+usage.ru_stime.tv_usec)/1e6;

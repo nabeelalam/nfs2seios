@@ -23,7 +23,9 @@ extern "C" NfsFrameContentTotals nfs_frame_content_totals(){return {};}
 extern "C" unsigned nfs_frame_timing_drain_v2(NfsFrameTiming*out,unsigned cap){unsigned n=0;while(n<cap&&!pending.empty()){out[n++]=pending.front();pending.pop_front();}return n;}
 extern "C" NfsFrameTimingSnapshot nfs_frame_timing_snapshot(){return {latest,now_ns,drops,3,0,0,enabled?1:0};}
 extern "C" void nfs_set_engine_metrics_capture(int value){engine=value;}
-extern "C" double nfs_engine_cpu_sample(uint64_t*id){*id=42;return 12.5;}
+extern "C" double nfs_engine_cpu_sample_timed(uint64_t*id,uint64_t*start,uint64_t*end){
+ *id=42;*start=100;*end=200;return 12.5;
+}
 extern "C" int nfs_render_width(){return 1280;}
 extern "C" int nfs_render_height(){return 720;}
 extern "C" int nfs_frame_limit(){return 0;}
@@ -38,7 +40,7 @@ int main(){
  {char a[]="app",b[]="--record-session=bad.jsonl";char*args[]={a,b,nullptr};int n=2;bool refused=false;try{nfs::desktop_recording_option(n,args);}catch(...){refused=true;}assert(refused);}
  {std::ofstream(dir+"/exclusive.metadata.json")<<"keep";bool refused=false;try{nfs::DesktopDiagnosticRecorder r(dir+"/exclusive.jsonl");}catch(...){refused=true;}assert(refused);assert(read(dir+"/exclusive.metadata.json")=="keep");assert(!exists(dir+"/exclusive.jsonl")&&!exists(dir+"/exclusive.frames.csv"));assert(!engine&&!enabled);}
  {nfs::DesktopDiagnosticRecorder::Limits limits;limits.samples=2;pending.push_back({900,10,0,2});nfs::DesktopDiagnosticRecorder r(dir+"/samples.jsonl",limits);assert(pending.empty()&&engine&&enabled);pending.push_back({901,2000000000,0,3,4321});latest=901;now_ns+=1000000000;r.poll();now_ns+=1000000000;r.poll();now_ns+=1000000000;r.poll();assert(!engine&&!enabled);r.stop();}
- auto sample=read(dir+"/samples.jsonl"),meta=read(dir+"/samples.metadata.json"),csv=read(dir+"/samples.frames.csv");assert(sample.find("\"low_power_mode\":null")!=std::string::npos);assert(sample.find("\"presentation_fps\":null")!=std::string::npos);assert(sample.find("\"game_cpu_sample_id\":42")!=std::string::npos);assert(sample.find("\"game_cpu_ms_per_frame\":12.5000")!=std::string::npos);assert(meta.find("\"samples_written\":2")!=std::string::npos);assert(meta.find("\"start_frame_id\":900")!=std::string::npos);assert(meta.find("sample_limit")!=std::string::npos);assert(csv.find("900,")==std::string::npos&&csv.find("901,2000000000,0,3")!=std::string::npos);
+ auto sample=read(dir+"/samples.jsonl"),meta=read(dir+"/samples.metadata.json"),csv=read(dir+"/samples.frames.csv");assert(sample.find("\"low_power_mode\":null")!=std::string::npos);assert(sample.find("\"presentation_fps\":null")!=std::string::npos);assert(sample.find("\"game_cpu_sample_id\":42")!=std::string::npos);assert(sample.find("\"game_cpu_sample_start_ns\":100")!=std::string::npos);assert(sample.find("\"game_cpu_sample_end_ns\":200")!=std::string::npos);assert(sample.find("\"game_cpu_ms_per_frame\":12.5000")!=std::string::npos);assert(meta.find("\"samples_written\":2")!=std::string::npos);assert(meta.find("\"start_frame_id\":900")!=std::string::npos);assert(meta.find("sample_limit")!=std::string::npos);assert(csv.find("900,")==std::string::npos&&csv.find("901,2000000000,0,3")!=std::string::npos);
  assert(read(dir+"/samples.frames.csv")=="frame_id,timestamp_ns,interval_ns,window_epoch,swap_call_ns\n901,2000000000,0,3,4321\n");
  {
   renderer={99,99000000,99000000};

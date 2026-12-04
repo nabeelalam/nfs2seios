@@ -80,5 +80,19 @@ int main(){
     const bool invalid=nfs_engine_cpu_ms_per_frame()<0;finish.set_value();delayed.join();
     CHECK(baseline && started && published && invalid);
     nfs_set_engine_metrics_capture(0);
+    static uint64_t timestamp=1000;
+    const auto clock=[]()->uint64_t{return timestamp;};
+    nfs_set_engine_metrics_capture(1);
+    nfs_engine_metrics_owner_begin();
+    nfs_engine_frame_boundary_timed(clock);
+    cpu+=120000000;
+    timestamp=4000;
+    for(unsigned i=0;i<60;++i)nfs_engine_frame_boundary_timed(clock);
+    uint64_t id=0,start=0,end=0;
+    CHECK(nfs_engine_cpu_sample_timed(&id,&start,&end)==2 && id && start==1000 && end==4000);
+    nfs_reset_engine_metrics();
+    CHECK(nfs_engine_cpu_sample_timed(&id,&start,&end)<0 && start==0 && end==0);
+    nfs_engine_metrics_owner_end();
+    nfs_set_engine_metrics_capture(0);
     std::puts("PASS engine CPU:60-frame cadence,hidden/non-owner zero queries,CPU deltas,unavailable retry,regression,epoch resets and in-flight publication rejection");
 }

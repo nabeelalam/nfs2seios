@@ -8,8 +8,8 @@ summary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(summary)
 
 
-def fixture(rows):
-    return b"".join((json.dumps(row) + "\n").encode() for row in [{"type": "session", "schema": "nfsiise-session-v1", "build": 19}, *rows])
+def fixture(rows, **header):
+    return b"".join((json.dumps(row) + "\n").encode() for row in [{"type": "session", "schema": "nfsiise-session-v1", "build": 19, **header}, *rows])
 
 
 def sample(time, power=False, identity=1, fps=60):
@@ -19,6 +19,22 @@ def sample(time, power=False, identity=1, fps=60):
 
 
 class SummaryTests(unittest.TestCase):
+
+    def test_timestamped_cpu_requires_one_observed_settings_interval(self):
+        origin = 123_000
+        def row(time, power, identity, start, end):
+            return dict(sample(time, power=power, identity=identity),
+                        game_cpu_sample_start_ns=origin + start,
+                        game_cpu_sample_end_ns=origin + end)
+        rows = [sample(0), row(1, False, 2, 1, 990_000_000),
+                row(2, True, 3, 1_100_000_000, 1_900_000_000),
+                row(3, True, 4, 2_100_000_000, 2_900_000_000)]
+        result = summary.summarize(fixture(rows, clock_origin_ns=origin))
+        timed = result["timestamped_game_cpu_in_stable_settings"]
+        self.assertEqual(timed["off"], summary.distribution([12]))
+        self.assertEqual(timed["on"], summary.distribution([12]))
+        no_origin = summary.summarize(fixture(rows))
+        self.assertEqual(no_origin["timestamped_game_cpu_in_stable_settings"]["on"], summary.distribution([]))
 
     def test_trial_comparison_excludes_power_transitions_and_gaps(self):
         def row(t, power):

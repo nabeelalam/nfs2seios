@@ -49,7 +49,7 @@ struct DiagnosticSample {
     double elapsed=0,interval=-1,fps=-1,fps_age=-1,game_cpu_ms=-1;
     double display_link_callbacks=-1,display_link_target_ms=-1;
     double display_link_late_callbacks=-1,display_link_max_late_ms=-1;
-    uint64_t game_cpu_id=0;
+    uint64_t game_cpu_id=0, game_cpu_start_ns=0, game_cpu_end_ns=0;
     double swap_intervals=-1,swap_over_18ms=-1,swap_over_20ms=-1,swap_max_ms=-1;
     double swap_calls=-1,swap_call_total_ms=-1,swap_call_max_ms=-1;
     double classified_presentations=-1,race_world_presentations=-1;
@@ -94,10 +94,11 @@ inline void diagnostic_number(std::ostream &out,double value,double maximum=1e15
     if(std::isfinite(value) && value>=0 && value<=maximum)out<<value;
     else out<<"null";
 }
-inline std::string diagnostic_header(unsigned build,const std::string &source={}){
+inline std::string diagnostic_header(unsigned build,const std::string &source={},uint64_t clock_origin_ns=0){
     const bool valid=source.size()==40 && source.find_first_not_of("0123456789abcdef")==std::string::npos;
     std::ostringstream out;out.imbue(std::locale::classic());
     out<<"{\"type\":\"session\",\"schema\":\"nfsiise-session-v1\",\"build\":"<<build;
+    if(clock_origin_ns)out<<",\"clock_origin_ns\":"<<clock_origin_ns;
     if(valid)out<<",\"source_commit\":\""<<source<<"\"";
     out<<",\"sample_target_s\":1,\"game_cpu_window_submissions\":60,"
        "\"fps_scope\":\"latest presentation-rate window;null if stale\","
@@ -134,6 +135,10 @@ inline std::string diagnostic_sample_json(const DiagnosticSample &s){
     out<<",\"display_link_max_late_ms\":";diagnostic_number(out,s.display_link_max_late_ms);
     out<<",\"game_cpu_ms_per_frame\":";diagnostic_number(out,s.game_cpu_ms);
     out<<",\"game_cpu_sample_id\":"<<s.game_cpu_id;
+    out<<",\"game_cpu_sample_start_ns\":";
+    if(s.game_cpu_start_ns)out<<s.game_cpu_start_ns;else out<<"null";
+    out<<",\"game_cpu_sample_end_ns\":";
+    if(s.game_cpu_end_ns)out<<s.game_cpu_end_ns;else out<<"null";
     out<<",\"classified_presentations\":";diagnostic_number(out,s.classified_presentations);
     out<<",\"race_world_presentations\":";diagnostic_number(out,s.race_world_presentations);
     out<<",\"swap_intervals_count\":";diagnostic_number(out,s.swap_intervals);

@@ -77,7 +77,7 @@ struct DesktopDiagnosticRecorder::Impl {
    nfs_frame_timing_capture(0);NfsFrameTiming old[128];for(unsigned i=0;i<8&&nfs_frame_timing_drain_v2(old,128);++i){}
    const auto baseline=nfs_frame_timing_snapshot();start_drop=baseline.dropped_total;start_id=baseline.latest_frame_id;
    origin=SDL_GetTicksNS();last=origin;next=origin+1000000000ull;process=cpu_ns(false);main=cpu_ns(true);
-   const auto header=diagnostic_header(0);
+   const auto header=diagnostic_header(0,{},origin);
    const std::string frame_header="frame_id,timestamp_ns,interval_ns,window_epoch,swap_call_ns\n";
    if(std::fwrite(header.data(),1,header.size(),samples)!=header.size() ||
       std::fwrite(frame_header.data(),1,frame_header.size(),frames)!=frame_header.size())
@@ -147,7 +147,7 @@ struct DesktopDiagnosticRecorder::Impl {
   swap_intervals={};
   swap_epoch=snapshot.window_epoch;
   swap_drops=snapshot.dropped_total;
-  s.game_cpu_ms=nfs_engine_cpu_sample(&s.game_cpu_id);const int cores=SDL_GetNumLogicalCPUCores();s.logical_cores=cores>0?unsigned(cores):0;s.width=nfs_render_width();s.height=nfs_render_height();s.frame_limit=nfs_frame_limit();const double pc=cpu_ns(false),mc=cpu_ns(true);
+  s.game_cpu_ms=nfs_engine_cpu_sample_timed(&s.game_cpu_id,&s.game_cpu_start_ns,&s.game_cpu_end_ns);const int cores=SDL_GetNumLogicalCPUCores();s.logical_cores=cores>0?unsigned(cores):0;s.width=nfs_render_width();s.height=nfs_render_height();s.frame_limit=nfs_frame_limit();const double pc=cpu_ns(false),mc=cpu_ns(true);
   if(pc>=process&&process>=0)s.process_ms=(pc-process)/1e6;if(mc>=main&&main>=0)s.main_ms=(mc-main)/1e6;
   if(s.process_ms>=0&&s.interval>0&&s.logical_cores)s.app_cpu_percent=s.process_ms/(s.interval*10*s.logical_cores);
   process=pc;main=mc;last=now;next=now+1000000000ull;

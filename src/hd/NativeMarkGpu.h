@@ -11,6 +11,9 @@ static void nfs_native_mark_gpu_retired(int currentOwned);
 static void nfs_native_mark_gpu_invalidate(uint32_t address,uint64_t bytes);
 static void nfs_native_mark_gpu_uploaded(uint32_t address,uint32_t nativeId,
     uint32_t edge,uint32_t encoding,uint32_t hdTag,const void*prepared);
+static int nfs_native_mark_gpu_find(uint32_t address,uint32_t nativeId,
+    uint32_t edge,uint32_t encoding,uint32_t hdTag);
+static void nfs_native_mark_gpu_select_binding(int binding);
 static void nfs_native_mark_gpu_selected(uint32_t address,uint32_t nativeId,
     uint32_t edge,uint32_t encoding,uint32_t hdTag);
 static void nfs_native_mark_gpu_sync(int triangles,float textured,int hdSelected,

@@ -230,10 +230,16 @@ def summarize(data, *, desktop=False):
     source = rows[0].get("source_commit")
     if "source_commit" in rows[0] and (not isinstance(source, str) or re.fullmatch("[0-9a-f]{40}", source) is None):
         raise ValueError("Invalid source commit")
+    origin = rows[0].get("clock_origin_ns")
+    if origin is not None and (type(origin) is not int or not 0 < origin < 2**64):
+        raise ValueError("Invalid session clock origin")
     modes = ((None, "all"),) if desktop else ((False, "off"), (True, "on"))
     groups = {power: [] for power, _ in modes}
     windows = {power: [] for power, _ in modes}
     seen_ids = set()
+    timed_seen = set()
+    stable_cpu = {power: [] for power, _ in modes}
+    stable_start = None
     previous = -1
     end = None
     gaps = 0
@@ -304,6 +310,21 @@ def summarize(data, *, desktop=False):
                 and render_size == previous_render_size and trial == previous_trial
                 and (trial is None or row["transform_trial_interval_stable"] or trial[0] == "unavailable")):
             stable_intervals[power].append(row)
+        else:
+            stable_start = elapsed
+        timed_start = row.get("game_cpu_sample_start_ns")
+        timed_end = row.get("game_cpu_sample_end_ns")
+        if timed_start is not None or timed_end is not None:
+            if (type(timed_start) is not int or type(timed_end) is not int
+                    or not 0 < timed_start < timed_end < 2**64):
+                raise ValueError("Invalid CPU window timestamps")
+            cpu = row.get("game_cpu_ms_per_frame")
+            if (origin is not None and stable_start is not None and identity > 0
+                    and identity not in timed_seen and number(cpu)
+                    and origin + round(stable_start * 1e9) <= timed_start
+                    and timed_end <= origin + round(elapsed * 1e9) + 50_000):
+                timed_seen.add(identity)
+                stable_cpu[power].append(cpu)
         previous_trial = trial
         previous_timing = timing
         previous_power = power
@@ -406,6 +427,13 @@ def summarize(data, *, desktop=False):
         "Renderer values are per-call means within each interval. Compare matched race and graphics settings. "
         "Event-pump counts are foreground app polls, not measured kernel wakeups or idle timeout expirations. "
         "The 18 ms threshold is a near-60 FPS pacing indicator for the unlocked mode. A majority-slow sample has at least half its measured swaps above 18 ms. The longest run counts contiguous samples, not individual frames. The 50 ms hitch fraction counts unlocked samples outside majority-slow periods with a recorded swap maximum of at least 50 ms. Display-link rates describe main run-loop delivery, not displayed game frames. Swap spacing measures presentations. Swap-call duration is host elapsed time and can include display or driver waiting."
+    )
+    result["timestamped_game_cpu_in_stable_settings"] = {
+        label: distribution(stable_cpu[power]) for power, label in modes
+    }
+    result["timestamped_game_cpu_scope"] = (
+        "Unique complete engine CPU windows inside consecutive samples with stable settings. "
+        "Older recordings may lack timestamps or a common clock origin."
     )
     result["timing_art_comparison"] = {}
     for power, power_label in modes:

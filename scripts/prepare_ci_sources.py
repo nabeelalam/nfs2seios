@@ -97,6 +97,11 @@ def main():
         raise ValueError('Bundled horizons input must be boolean')
     if horizons == 'true' and (not classic or adaptive != 'true'):
         raise ValueError('Bundled horizons require widescreen classic sources')
+    batching = os.environ.get('NFS_RACE_TEXTURE_BATCHING_REQUESTED', 'false')
+    if batching not in {'false', 'true'}:
+        raise ValueError('Race texture batching input must be boolean')
+    if batching == 'true' and horizons != 'true':
+        raise ValueError('Race texture batching requires bundled horizon support')
     if classic and os.environ.get('NFS_PUBLISH_RELEASE_REQUESTED','false')=='true':
         raise ValueError('Classic public base requires personal artwork and cannot publish a finished public release')
     if classic:
@@ -123,7 +128,8 @@ def main():
         from prepare_adaptive_race import prepare
 
         pair = Path('.build/adaptive-race')
-        prepare(ROOT / engine, ROOT / renderer, ROOT / pair)
+        prepare(ROOT / engine, ROOT / renderer, ROOT / pair,
+                race_texture_batching=batching == 'true')
         engine = (pair / 'engine').as_posix()
         renderer = (pair / 'renderer').as_posix()
     trial_runtime = ''

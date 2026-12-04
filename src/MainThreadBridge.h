@@ -15,7 +15,8 @@ using MainScheduler=void(*)(MainTask,void *);
 // Consumed includes queued ownership and intentional retirement discard.
 // UseExistingOwnerPath never queues or executes the supplied operation.
 enum class OwnedRendererAcceptance {Consumed,UseExistingOwnerPath};
-constexpr unsigned renderer_queue_capacity = 512;
+// Bound the queue while allowing larger bursts of race geometry between owner drains.
+constexpr unsigned renderer_queue_capacity = 1024;
 class MainThreadBridge {
     struct Command;
     const std::thread::id owner;

@@ -112,13 +112,18 @@ static void nfs_native_mark_gpu_uploaded(uint32_t address,uint32_t nativeId,uint
   nfs_native_marks.generation,++nfs_native_marks.revision,1};
  NfsNativeMarkTexture*t=&nfs_native_marks.textures[texture];if(t->uploads!=UINT64_MAX)++t->uploads;
 }
-static void nfs_native_mark_gpu_selected(uint32_t address,uint32_t nativeId,uint32_t edge,uint32_t encoding,uint32_t hdTag){
+static int nfs_native_mark_gpu_find(uint32_t address,uint32_t nativeId,uint32_t edge,uint32_t encoding,uint32_t hdTag){
  NfsNativeMarkProfile profile;
- nfs_native_marks.selected=-1;if(!nfs_native_mark_profile(encoding,edge,&profile)||hdTag)return;
+ if(!nfs_native_mark_profile(encoding,edge,&profile)||hdTag)return -1;
  for(unsigned k=0;k<NFS_NATIVE_MARK_MAX_BINDINGS;++k){NfsNativeMarkBinding*b=&nfs_native_marks.bindings[k];
   if(b->valid&&b->address==address&&b->nativeId==nativeId&&b->encoding==encoding&&b->edge==edge&&
-     b->preparedBytes==profile.preparedBytes&&b->generation==nfs_native_marks.generation){nfs_native_marks.selected=(int)k;return;}
+     b->preparedBytes==profile.preparedBytes&&b->generation==nfs_native_marks.generation)return (int)k;
  }
+ return -1;
+}
+static void nfs_native_mark_gpu_select_binding(int binding){nfs_native_marks.selected=binding;}
+static void nfs_native_mark_gpu_selected(uint32_t address,uint32_t nativeId,uint32_t edge,uint32_t encoding,uint32_t hdTag){
+ nfs_native_mark_gpu_select_binding(nfs_native_mark_gpu_find(address,nativeId,edge,encoding,hdTag));
 }
 static void nfs_native_mark_gpu_sync(int triangles,float textured,int hdSelected,uintptr_t context,
  uint32_t program,int hdLocation,int*hdUniformCache,int targetHeight){

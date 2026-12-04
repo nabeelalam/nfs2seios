@@ -442,7 +442,7 @@ REALIGN STDCALL void native_grBufferClear(GrColor_t color, GrAlpha_t alpha, uint
 
 
 
-def prepare(engine, renderer, output):
+def prepare(engine, renderer, output, *, race_texture_batching=False):
     build = (Path(__file__).resolve().parents[1] / ".build").resolve()
     roots = {"engine": engine.resolve(), "renderer": renderer.resolve()}
     output = output.resolve()
@@ -465,6 +465,11 @@ def prepare(engine, renderer, output):
                 text = text.replace(old, new)
             staged[group, name] = text
 
+    if race_texture_batching:
+        from race_texture_batching_hooks import add_race_texture_batching
+        key = ("renderer", "Glide2x/OpenGL2.c")
+        staged[key] = add_race_texture_batching(staged[key])
+
     output.mkdir(exist_ok=False)
     for group, source in roots.items():
         shutil.copytree(source, output / group, symlinks=True)
@@ -481,6 +486,8 @@ if __name__ == "__main__":
     parser.add_argument("--engine", required=True, type=Path)
     parser.add_argument("--renderer", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--race-texture-batching", action="store_true")
     args = parser.parse_args()
-    prepare(args.engine, args.renderer, args.output_dir)
+    prepare(args.engine, args.renderer, args.output_dir,
+            race_texture_batching=args.race_texture_batching)
     print("Prepared experimental adaptive split-screen engine and renderer sources")

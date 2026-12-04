@@ -60,6 +60,11 @@ int main(){SDL_Window*window=nullptr;SDL_GLContext context=nullptr;try{
  nfs_native_mark_gpu_uploaded(4096,s.native,128,1,0,source.prepared.data());ck(!nfs_native_marks.uniformsReady&&!nfs_native_marks.textures[0].texture,"missing provider original fallback");s.unitState();NfsNativeMarkProvider provider={1,&sources,Sources::lookup};ck(nfs_hd_install_native_mark_provider(&provider),"install synthetic immutable provider");
  auto unknown=source.prepared;unknown[0]^=1;nfs_native_mark_gpu_uploaded(4096,s.native,128,1,0,unknown.data());ck(!nfs_native_marks.textures[0].texture,"unknown content original fallback");select(s);sync(s);s.draw();nfs_native_mark_gpu_after_draw();s.pixel(1,4,0,255,0,255);s.unitState();
  nfs_native_mark_gpu_uploaded(4096,s.native,128,1,0,source.prepared.data());GLuint owned=nfs_native_marks.textures[0].texture;ck(owned&&glIsTexture(owned),"known actual GL auxiliary");const auto revision=nfs_native_marks.revision;GLint unpack=0;glGetIntegerv(GL_UNPACK_ALIGNMENT,&unpack);ck(unpack==8,"unpack restored");s.unitState();
+ select(s);
+ const int activeBinding=nfs_native_marks.selected;
+ ck(activeBinding>=0 && nfs_native_mark_gpu_find(4096,s.native,128,1,0)==activeBinding,"eligible authored texture detected before batching");
+ ck(nfs_native_mark_gpu_find(4096,s.native+1,128,1,0)<0 &&
+    nfs_native_marks.selected==activeBinding,"probe of the next ordinary texture preserves pending authored binding");
  select(s);glUniform1f(s.hd,1);s.hdCache=1;glUniform4f(glGetUniformLocation(s.p,"tint"),.5f,1,1,1);sync(s);GLfloat value=1;glGetUniformfv(s.p,s.hd,&value);ck(value==0&&s.hdCache==0,"mark disables only active HD mode");GLint active=0;glGetIntegerv(GL_ACTIVE_TEXTURE,&active);ck(active==GL_TEXTURE1,"draw setup active unit");s.draw();nfs_native_mark_gpu_after_draw();s.pixel(1,4,64,0,0,128);s.pixel(6,4,0,128,0,128);s.unitState();glGetUniformfv(s.p,nfs_native_marks.enable,&value);ck(value==0,"mark sampler disabled after draw");
  nfs_native_mark_gpu_invalidate(4096,32768);nfs_native_mark_gpu_uploaded(4096,s.native,128,1,0,source.prepared.data());ck(nfs_native_marks.textures[0].texture==owned&&nfs_native_marks.revision>revision,"same authored resource cached across source reupload");
  // Caller original draws complete before invalidation; subsequent overlapping source is unsupported.
