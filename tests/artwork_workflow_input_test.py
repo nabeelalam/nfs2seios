@@ -20,12 +20,14 @@ class ArtworkWorkflowInput(unittest.TestCase):
             self.assertEqual(result.returncode == 0, expected, repr(value))
 
     def test_classic_requires_reviewed_fingerprint(self):
-        for value in ("", "a" * 63, "a" * 64):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from inject_personal_artwork import OUTPUT_PACK_SHA256
+        for value in ("", "a" * 63, "a" * 64, OUTPUT_PACK_SHA256):
             result = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/validate_artwork_sha256.py")],
                 env={**os.environ, "NFS_HD_ARTWORK_SHA256": value,
                      "NFS_CLASSIC_UI_REQUESTED": "true"}, capture_output=True, text=True)
-            self.assertEqual(result.returncode == 0, len(value) == 64)
+            self.assertEqual(result.returncode == 0, value == OUTPUT_PACK_SHA256)
             if not value:
                 self.assertIn("Classic UI requires the reviewed artwork fingerprint", result.stderr)
 

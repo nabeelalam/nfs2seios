@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import prepare_transform_trial as trial
 import prepare_ci_sources as ci
+from inject_personal_artwork import OUTPUT_PACK_SHA256
 ROOT=Path(__file__).resolve().parents[1]
 
 class TrialPreparation(unittest.TestCase):
@@ -41,7 +42,7 @@ class TrialPreparation(unittest.TestCase):
     def test_ci_trial_configuration_gate_before_preparation(self):
         base=dict(NFS_CLASSIC_UI_REQUESTED='false',NFS_ADAPTIVE_RACE_REQUESTED='false',
                   NFS_TRANSFORM_TRIAL_REQUESTED='false',NFS_BUILD_CONFIGURATION='Debug',
-                  NFS_THIN_LTO='OFF',NFS_PUBLISH_RELEASE_REQUESTED='false',NFS_HD_ARTWORK_SHA256='a'*64)
+                  NFS_THIN_LTO='OFF',NFS_PUBLISH_RELEASE_REQUESTED='false',NFS_HD_ARTWORK_SHA256=OUTPUT_PACK_SHA256)
         for changes in ({'NFS_TRANSFORM_TRIAL_REQUESTED':'TRUE'},
                         {'NFS_TRANSFORM_TRIAL_REQUESTED':'true'},
                         {'NFS_TRANSFORM_TRIAL_REQUESTED':'true','NFS_CLASSIC_UI_REQUESTED':'true'},
