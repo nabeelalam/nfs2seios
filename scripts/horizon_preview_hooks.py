@@ -45,7 +45,7 @@ def enable_bundle_activation(text, name):
     checks = {
         "HorizonGpuObserver.h": (
             "if(!nfs_horizon_gpu_enabled()||!nfs_horizon_gpu_generation",
-            "if((!NFS_HORIZON_BUNDLE_DEFAULT&&!nfs_horizon_gpu_enabled())||!nfs_horizon_gpu_generation",
+            "if((!NFS_HORIZON_BUNDLE_DEFAULT&&!nfs_horizon_gpu_enabled()&&!nfs_horizon_gpu_atlas_requested())||!nfs_horizon_gpu_generation",
         ),
         "HorizonAtlasPreview.h": (
             "if(!nfs_horizon_atlas_wanted()||!g_textureEnabled",

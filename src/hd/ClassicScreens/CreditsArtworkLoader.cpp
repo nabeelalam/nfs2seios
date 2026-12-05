@@ -29,6 +29,13 @@ void image(NfsCreditsArtImage&out,const std::vector<unsigned char>&payload,size_
  need(out.bytes==size_t(out.width)*out.height*4&&out.bytes<=payload.size()-at,"Credits layer exceeds payload");
  out.pixels=payload.data()+at;at+=out.bytes;
 }
+int decodeAndInstall(const std::vector<unsigned char>&file,const std::array<unsigned char,32>&expected,size_t payloadBytes){
+  unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"Credits artwork digest differs from pin");
+  need(!std::memcmp(file.data(),"NFSCRD01",8)&&le32(file.data()+8)==1&&le32(file.data()+12)==payloadBytes,"Credits artwork header is invalid");
+  const auto payload=inflateExact(file,payloadBytes);size_t at=0;NfsCreditsArtInput input{};input.schema=1;
+  for(auto&layer:input.images)image(layer,payload,at);
+  need(at==payload.size(),"Credits artwork has trailing layers");need(nfs_credits_art_install(&input)!=0,"Credits artwork layers were refused");return 1;
+}
 }
 extern "C" int nfs_credits_art_load_file(const char*path,char*error,size_t capacity){
  if(error&&capacity)error[0]=0;
@@ -39,11 +46,20 @@ extern "C" int nfs_credits_art_load_file(const char*path,char*error,size_t capac
   need(path&&*path,"Credits artwork is not bundled");std::ifstream stream(path,std::ios::binary);need(bool(stream),"Credits artwork is not bundled");
   stream.seekg(0,std::ios::end);const auto count=stream.tellg();need(count>=0&&uint64_t(count)==fileBytes,"Credits artwork size differs from pin");stream.seekg(0,std::ios::beg);
   std::vector<unsigned char>file(fileBytes);need(bool(stream.read(reinterpret_cast<char*>(file.data()),std::streamsize(file.size())))&&stream.peek()==std::char_traits<char>::eof(),"Credits artwork read was incomplete");
-  unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"Credits artwork digest differs from pin");
-  need(!std::memcmp(file.data(),"NFSCRD01",8)&&le32(file.data()+8)==1&&le32(file.data()+12)==payloadBytes,"Credits artwork header is invalid");
-  const auto payload=inflateExact(file,payloadBytes);size_t at=0;NfsCreditsArtInput input{};input.schema=1;
-  for(auto&layer:input.images)image(layer,payload,at);
-  need(at==payload.size(),"Credits artwork has trailing layers");need(nfs_credits_art_install(&input)!=0,"Credits artwork layers were refused");return 1;
+  return decodeAndInstall(file,expected,payloadBytes);
+ }catch(const char*why){if(error&&capacity){const size_t n=std::strlen(why)<capacity-1?std::strlen(why):capacity-1;std::memcpy(error,why,n);error[n]=0;}return 0;}
+ catch(...){const char*why="Credits artwork could not be loaded";if(error&&capacity){const size_t n=std::strlen(why)<capacity-1?std::strlen(why):capacity-1;std::memcpy(error,why,n);error[n]=0;}return 0;}
+}
+
+int nfs_credits_art_load_bytes(const std::vector<unsigned char>&file,char*error,size_t capacity){
+ if(error&&capacity)error[0]=0;
+ try{
+  if(nfs_credits_art_generation())return 1;
+  const auto expected=pin();
+  const size_t fileBytes=NFS_CREDITS_ARTWORK_FILE_BYTES,payloadBytes=NFS_CREDITS_ARTWORK_PAYLOAD_BYTES;
+  need(fileBytes>16&&fileBytes<=MaxFile&&payloadBytes>=44*NFS_CREDITS_ART_COUNT&&payloadBytes<=MaxPayload,"Credits artwork size pin is invalid");
+  need(file.size()==fileBytes,"Credits artwork size differs from pin");
+  return decodeAndInstall(file,expected,payloadBytes);
  }catch(const char*why){if(error&&capacity){const size_t n=std::strlen(why)<capacity-1?std::strlen(why):capacity-1;std::memcpy(error,why,n);error[n]=0;}return 0;}
  catch(...){const char*why="Credits artwork could not be loaded";if(error&&capacity){const size_t n=std::strlen(why)<capacity-1?std::strlen(why):capacity-1;std::memcpy(error,why,n);error[n]=0;}return 0;}
 }

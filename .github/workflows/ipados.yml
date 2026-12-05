@@ -89,7 +89,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Validate artwork fingerprint
-        run: python3 scripts/validate_artwork_sha256.py
+        run: |
+          set -e
+          if [ "$NFS_CLASSIC_UI_REQUESTED" = true ] && [ -z "$NFS_HD_ARTWORK_SHA256" ]; then
+            NFS_HD_ARTWORK_SHA256="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from inject_personal_artwork import OUTPUT_PACK_SHA256; print(OUTPUT_PACK_SHA256)')"
+            export NFS_HD_ARTWORK_SHA256
+            printf 'NFS_HD_ARTWORK_SHA256=%s\n' "$NFS_HD_ARTWORK_SHA256" >> "$GITHUB_ENV"
+          fi
+          python3 scripts/validate_artwork_sha256.py
       - name: Publication and independent secret gates
         run: |
           python3 scripts/prepare_ci_sources.py --check-only

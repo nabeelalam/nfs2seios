@@ -1,7 +1,7 @@
 """Prepare opt-in classic CI from explicitly reviewed, already tracked art only."""
 from pathlib import Path
 import hashlib,json,os,re,subprocess,sys
-from validate_artwork_sha256 import validate
+from validate_artwork_sha256 import validate_classic
 from slideshow_panorama_release import CATALOG as PANORAMA_CATALOG, load as load_panorama_release
 ROOT=Path(__file__).resolve().parents[1]
 ASSETS=Path('assets/hud/classic-screens')
@@ -106,7 +106,7 @@ def main():
         raise ValueError('Classic public base requires personal artwork and cannot publish a finished public release')
     if classic:
         if os.environ.get('NFS_BUILD_CONFIGURATION')!='Release':raise ValueError('Classic UI requires an explicit Release configuration')
-        validate(os.environ.get('NFS_HD_ARTWORK_SHA256',''),required=True)
+        validate_classic(os.environ.get('NFS_HD_ARTWORK_SHA256',''))
         fingerprint=approval()
         metadata_fingerprint=metadata_approval()
         if (ROOT/PANORAMA_CATALOG).exists():

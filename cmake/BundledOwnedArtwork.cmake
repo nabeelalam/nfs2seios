@@ -423,3 +423,5 @@ if(NFS_CLASSIC_BUNDLE_OWNED_ARTWORK AND NOT NFS_CLASSIC_SLIDESHOW_PANORAMA_SHA25
 elseif(NOT NFS_CLASSIC_SLIDESHOW_PANORAMA STREQUAL "")
   message(FATAL_ERROR "Slideshow panorama artwork requires explicit release identity")
 endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/LocalArtworkManifest.cmake")

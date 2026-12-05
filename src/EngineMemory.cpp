@@ -51,6 +51,12 @@ void *EngineMemory::resolve(uint32_t address,size_t length){
     return impl->resolve_checked(address,length);
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static void *resolve_native_fallback(EngineMemory &memory,const void *pointer,size_t length){
+    return memory.resolve(memory.encode(pointer),length);
+}
 // These global mappings are registered once by the constructor and cannot be
 // remapped through the public engine API. All other/invalid spans retain the
 // exact original encode-then-resolve path and its error precedence.
@@ -68,7 +74,7 @@ void *EngineMemory::resolve_native(const void *pointer,size_t length){
             if(offset<sizeof(_bss) && length<=sizeof(_bss)-offset)return const_cast<void *>(pointer);
         }
     }
-    return resolve(encode(pointer),length);
+    return resolve_native_fallback(*this,pointer,length);
 }
 uint32_t EngineMemory::encode(const void *pointer){uint32_t address=0;if(!impl->addresses.encode(pointer,address))throw std::out_of_range("Unmapped original engine native pointer");return address;}
 void *EngineMemory::allocate(size_t size){return impl->heap.allocate(size);}

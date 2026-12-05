@@ -63,18 +63,20 @@ static void nfs_horizon_atlas_before(void){
  const struct NfsHorizonAtlasSpec*spec=&nfs_horizon_catalog[track];
  if(nfs_horizon_atlas_program!=g_shaderProgram){nfs_horizon_atlas_active_loc=glGetUniformLocation(g_shaderProgram,"uHorizonActive");nfs_horizon_atlas_rect_loc=glGetUniformLocation(g_shaderProgram,"uHorizonRect");nfs_horizon_atlas_sampler_loc=glGetUniformLocation(g_shaderProgram,"uHorizonSampler");nfs_horizon_atlas_program=g_shaderProgram;}
  if(nfs_horizon_atlas_active_loc<0||nfs_horizon_atlas_rect_loc<0||nfs_horizon_atlas_sampler_loc<0){errno=saved;return;}
- glGetIntegerv(GL_ACTIVE_TEXTURE,&nfs_horizon_atlas_previous_unit);glActiveTexture(GL_TEXTURE2);glGetIntegerv(GL_TEXTURE_BINDING_2D,&nfs_horizon_atlas_previous_texture);glBindTexture(GL_TEXTURE_2D,nfs_horizon_atlas_texture);glActiveTexture(GL_TEXTURE0);
+ nfs_horizon_atlas_previous_unit=active;glActiveTexture(GL_TEXTURE2);glGetIntegerv(GL_TEXTURE_BINDING_2D,&nfs_horizon_atlas_previous_texture);glBindTexture(GL_TEXTURE_2D,nfs_horizon_atlas_texture);glActiveTexture(GL_TEXTURE0);
  glUniform1i(nfs_horizon_atlas_sampler_loc,2);glUniform4f(nfs_horizon_atlas_rect_loc,(spec->frame[0]+tile*spec->frame[2]/8.0f)/spec->width,spec->frame[1]/spec->height,spec->frame[2]/(8.0f*spec->width),spec->frame[3]/spec->height);glUniform1f(nfs_horizon_atlas_active_loc,1.0f);nfs_horizon_atlas_active=1;nfs_horizon_atlas_tile=tile;errno=saved;
 }
 
 static void nfs_horizon_atlas_after(void){const int saved=errno;
  if(nfs_horizon_atlas_active){
   glUniform1f(nfs_horizon_atlas_active_loc,0.0f);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,(GLuint)nfs_horizon_atlas_previous_texture);glActiveTexture((GLenum)nfs_horizon_atlas_previous_unit);
-  GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);
-  if(nfs_horizon_atlas_lines++<32)fprintf(stderr,"HORIZON ATLAS submitted tile=%d atlas=%u triangles=%u viewport=%d,%d,%d,%d generation=%llu\n",nfs_horizon_atlas_tile,nfs_horizon_atlas_texture,g_trianglesCount,viewport[0],viewport[1],viewport[2],viewport[3],(unsigned long long)nfs_horizon_atlas_generation);
-  unsigned slot=0;while(slot<nfs_horizon_atlas_layout_count&&(nfs_horizon_atlas_layout_width[slot]!=(unsigned)viewport[2]||nfs_horizon_atlas_layout_height[slot]!=(unsigned)viewport[3]))++slot;
-  if(slot==nfs_horizon_atlas_layout_count&&slot<4){nfs_horizon_atlas_layout_width[slot]=(unsigned)viewport[2];nfs_horizon_atlas_layout_height[slot]=(unsigned)viewport[3];nfs_horizon_atlas_layout_views[slot]=0;++nfs_horizon_atlas_layout_count;}
-  if(slot<4){unsigned bit=viewport[1]?2u:1u;if(!(nfs_horizon_atlas_layout_views[slot]&bit)){nfs_horizon_atlas_layout_views[slot]|=bit;fprintf(stderr,"HORIZON ATLAS layout generation=%llu tile=%d viewport=%d,%d,%d,%d\n",(unsigned long long)nfs_horizon_atlas_generation,nfs_horizon_atlas_tile,viewport[0],viewport[1],viewport[2],viewport[3]);}}
+  if(nfs_horizon_gpu_enabled()){
+   GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);
+   if(nfs_horizon_atlas_lines++<32)fprintf(stderr,"HORIZON ATLAS submitted tile=%d atlas=%u triangles=%u viewport=%d,%d,%d,%d generation=%llu\n",nfs_horizon_atlas_tile,nfs_horizon_atlas_texture,g_trianglesCount,viewport[0],viewport[1],viewport[2],viewport[3],(unsigned long long)nfs_horizon_atlas_generation);
+   unsigned slot=0;while(slot<nfs_horizon_atlas_layout_count&&(nfs_horizon_atlas_layout_width[slot]!=(unsigned)viewport[2]||nfs_horizon_atlas_layout_height[slot]!=(unsigned)viewport[3]))++slot;
+   if(slot==nfs_horizon_atlas_layout_count&&slot<4){nfs_horizon_atlas_layout_width[slot]=(unsigned)viewport[2];nfs_horizon_atlas_layout_height[slot]=(unsigned)viewport[3];nfs_horizon_atlas_layout_views[slot]=0;++nfs_horizon_atlas_layout_count;}
+   if(slot<4){unsigned bit=viewport[1]?2u:1u;if(!(nfs_horizon_atlas_layout_views[slot]&bit)){nfs_horizon_atlas_layout_views[slot]|=bit;fprintf(stderr,"HORIZON ATLAS layout generation=%llu tile=%d viewport=%d,%d,%d,%d\n",(unsigned long long)nfs_horizon_atlas_generation,nfs_horizon_atlas_tile,viewport[0],viewport[1],viewport[2],viewport[3]);}}
+  }
  }
  nfs_horizon_atlas_active=0;errno=saved;
 }

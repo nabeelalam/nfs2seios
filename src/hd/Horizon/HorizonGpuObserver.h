@@ -37,6 +37,7 @@ static void nfs_horizon_gpu_retired(int canDelete){
 
 static unsigned nfs_horizon_gpu_lines=0;
 static int nfs_horizon_gpu_enabled(void){const char*p=getenv("NFS_PRIVATE_HORIZON_TRACE");return p&&p[0]=='1'&&!p[1];}
+static int nfs_horizon_gpu_atlas_requested(void){const char*p=getenv("NFS_PRIVATE_HORIZON_ATLAS");return p&&p[0]=='1'&&!p[1];}
 static void nfs_horizon_gpu_uploaded(TextureInfo*ti){
  const int saved=errno;if(!nfs_horizon_gpu_enabled()||!nfs_horizon_gpu_generation||nfs_horizon_gpu_generation_exhausted){errno=saved;return;}
  const uintptr_t p=(uintptr_t)ti->data,base=(uintptr_t)g_textureMem;
@@ -47,8 +48,10 @@ static void nfs_horizon_gpu_uploaded(TextureInfo*ti){
  unsigned char digest[32];if(!nfs_texture_sha256(ti->data,32768,digest)){errno=saved;return;}
  for(unsigned i=0;i<56;++i)if(!memcmp(digest,nfs_horizon_gpu_pins[i],32)){
   struct NfsHorizonGpuReceipt*r=&nfs_horizon_gpu_receipts[i];r->id=ti->id;r->start=start;r->context=(uintptr_t)g_glCtx;r->generation=nfs_horizon_gpu_generation;r->uploads=1;
-  char hex[65];static const char h[]="0123456789abcdef";for(unsigned k=0;k<32;++k){hex[2*k]=h[digest[k]>>4];hex[2*k+1]=h[digest[k]&15];}hex[64]=0;
-  if(nfs_horizon_gpu_lines++<64)fprintf(stderr,"HORIZON GPU uploaded tile=%u start=%08x id=%u context=%llx size=128x128 format=%u sha=%s generation=%llu\n",i,start,ti->id,(unsigned long long)r->context,ti->fmt,hex,(unsigned long long)r->generation);
+  if(nfs_horizon_gpu_lines<64&&nfs_horizon_gpu_enabled()){
+   char hex[65];static const char h[]="0123456789abcdef";for(unsigned k=0;k<32;++k){hex[2*k]=h[digest[k]>>4];hex[2*k+1]=h[digest[k]&15];}hex[64]=0;
+   ++nfs_horizon_gpu_lines;fprintf(stderr,"HORIZON GPU uploaded tile=%u start=%08x id=%u context=%llx size=128x128 format=%u sha=%s generation=%llu\n",i,start,ti->id,(unsigned long long)r->context,ti->fmt,hex,(unsigned long long)r->generation);
+  }
   break;
  }
  errno=saved;

@@ -11,9 +11,20 @@ def validate(value, required=False):
         raise ValueError("Artwork fingerprint must be empty or exactly 64 hexadecimal characters")
 
 
+def validate_classic(value):
+    from inject_personal_artwork import OUTPUT_PACK_SHA256
+
+    validate(value, required=True)
+    if value != OUTPUT_PACK_SHA256:
+        raise ValueError("Classic UI requires the exact artwork pack fingerprint from the local assembly verifier")
+
+
 if __name__ == "__main__":
     try:
-        validate(os.environ.get("NFS_HD_ARTWORK_SHA256", ""),
-                 required=os.environ.get("NFS_CLASSIC_UI_REQUESTED") == "true")
+        value = os.environ.get("NFS_HD_ARTWORK_SHA256", "")
+        if os.environ.get("NFS_CLASSIC_UI_REQUESTED") == "true":
+            validate_classic(value)
+        else:
+            validate(value)
     except ValueError as error:
         sys.exit(str(error))
