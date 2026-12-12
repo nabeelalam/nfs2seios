@@ -18,6 +18,8 @@ int nfs_swap_window(void *window,uint64_t *elapsed_ns);
 void nfs_frame_presented(void *window);
 void nfs_frame_presented_with_swap(void *window,uint64_t swap_call_ns);
 void nfs_frame_presented_with_content(void *window,uint64_t swap_call_ns,NfsFrameContent content);
+// Publish observed grouped draw activity after a successful presentation.
+void nfs_note_race_texture_batches(unsigned slots,unsigned draws);
 void nfs_reset_frame_rate(void);
 double nfs_frame_rate_value(void);
 void nfs_render_target_changed(int width,int height);

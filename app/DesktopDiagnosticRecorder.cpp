@@ -158,6 +158,10 @@ struct DesktopDiagnosticRecorder::Impl {
    s.renderer_execution_ms=double(renderer.execution_ns)/1e6;
    s.renderer_execution_max_ms=double(renderer.execution_max_ns)/1e6;
    s.renderer_queue_max_ms=double(renderer.queue_max_ns)/1e6;
+   if(renderer.race_texture_slots>=0){
+       s.race_texture_slots=renderer.race_texture_slots;
+       s.race_texture_batches=double(renderer.race_texture_batches);
+   }
   }
   record_frame_content(s,nfs_frame_content_totals(),frame_content,s.interval>0 && sample_rows>0);
   std::string row=diagnostic_sample_json(s);

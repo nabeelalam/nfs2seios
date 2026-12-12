@@ -162,6 +162,10 @@ static NSURL *recording_folder(){
         sample.renderer_execution_ms=double(render.execution_ns)/1e6;
         sample.renderer_execution_max_ms=double(render.execution_max_ns)/1e6;
         sample.renderer_queue_max_ms=double(render.queue_max_ns)/1e6;
+        if(render.race_texture_slots>=0){
+            sample.race_texture_slots=render.race_texture_slots;
+            sample.race_texture_batches=double(render.race_texture_batches);
+        }
     }
     _powerKnown=YES;_power=sample.low_power;
     const auto frame=nfs_frame_timing_snapshot();

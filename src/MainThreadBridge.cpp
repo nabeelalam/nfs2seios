@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "MainThreadBridge.h"
+#include "FramePresentation.h"
 #include <exception>
 #include <stdexcept>
 #include <atomic>
@@ -11,6 +12,11 @@ using Clock=std::chrono::steady_clock;
 // The session recorder and timing probes opt in before collecting samples.
 std::atomic<bool> render_timing_enabled{false};
 std::atomic<uint64_t> render_calls{0},render_queue_ns{0},render_execution_ns{0},render_execution_max_ns{0},render_queue_max_ns{0};
+// The low bits identify the shaders seen since the last sample.
+constexpr uint64_t fallback_observed=1,batching_observed=2;
+constexpr uint64_t batch_mode_mask=fallback_observed|batching_observed;
+constexpr unsigned batch_count_shift=2;
+std::atomic<uint64_t> race_texture_activity{0};
 void observe_max(std::atomic<uint64_t> &peak,uint64_t value){
     auto previous=peak.load(std::memory_order_relaxed);
     while(value>previous && !peak.compare_exchange_weak(previous,value,std::memory_order_relaxed)){}
@@ -22,6 +28,14 @@ uint64_t elapsed_ns(Clock::time_point start,Clock::time_point end){
 void set_renderer_timing_capture(bool enabled){
     render_timing_enabled.store(enabled,std::memory_order_relaxed);
 }
+extern "C" void nfs_note_race_texture_batches(unsigned slots,unsigned draws){
+    if(!render_timing_enabled.load(std::memory_order_relaxed))return;
+    const auto mode=slots ? batching_observed : fallback_observed;
+    const auto increment=uint64_t(draws)<<batch_count_shift;
+    auto previous=race_texture_activity.load(std::memory_order_relaxed);
+    while(!race_texture_activity.compare_exchange_weak(
+              previous,(previous|mode)+increment,std::memory_order_relaxed)){}
+}
 RendererTiming take_renderer_timing(){
     RendererTiming result;
     result.calls=render_calls.exchange(0,std::memory_order_relaxed);
@@ -29,6 +43,11 @@ RendererTiming take_renderer_timing(){
     result.execution_ns=render_execution_ns.exchange(0,std::memory_order_relaxed);
     result.execution_max_ns=render_execution_max_ns.exchange(0,std::memory_order_relaxed);
     result.queue_max_ns=render_queue_max_ns.exchange(0,std::memory_order_relaxed);
+    const auto activity=race_texture_activity.exchange(0,std::memory_order_relaxed);
+    const auto mode=activity&batch_mode_mask;
+    result.race_texture_batches=activity>>batch_count_shift;
+    if(mode==batching_observed)result.race_texture_slots=4;
+    else if(mode==fallback_observed)result.race_texture_slots=0;
     return result;
 }
 struct MainThreadBridge::Command {

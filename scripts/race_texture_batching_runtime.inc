@@ -1,4 +1,4 @@
-static unsigned exp_batch_count,exp_batch_slots;
+static unsigned exp_batch_count,exp_batch_slots,exp_frame_batch_draws;
 static unsigned exp_selected_format,exp_selected_mark;
 static GLuint exp_textures[4];
 static Vertices exp_vertices[32];
@@ -8,6 +8,7 @@ static FogCoord exp_fog[32];
 static void exp_retire_batch_state(void)
 {
     exp_batch_enabled=exp_batch_count=exp_batch_slots=exp_selected=exp_selected_format=exp_selected_mark=0;
+    exp_frame_batch_draws=0;
     memset(exp_textures,0,sizeof(exp_textures));
 }
 static void exp_batch_flush(void)
@@ -29,6 +30,7 @@ static void exp_batch_flush(void)
     glVertexAttribPointer(g_aColorLoc,4,GL_UNSIGNED_BYTE,GL_TRUE,0,exp_colors);
     glVertexAttribPointer(g_aFogLoc,1,GL_UNSIGNED_BYTE,GL_TRUE,0,exp_fog);
     glDrawArrays(GL_TRIANGLES,0,exp_batch_count*3);
+    ++exp_frame_batch_draws;
     glVertexAttribPointer(g_aPositionLoc,3,GL_FLOAT,GL_FALSE,0,g_vertices);
     glVertexAttribPointer(g_aTexCoordLoc,4,GL_FLOAT,GL_FALSE,0,g_textureCoord);
     glVertexAttribPointer(g_aColorLoc,4,GL_UNSIGNED_BYTE,GL_TRUE,0,g_colorValues);

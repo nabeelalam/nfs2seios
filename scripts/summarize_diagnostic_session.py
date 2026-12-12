@@ -413,6 +413,11 @@ def summarize(data, *, desktop=False):
         renderer_rows = [row for row in rows
                          if number(row.get("renderer_calls_interval"))
                          and row["renderer_calls_interval"] > 0]
+        batch_rows = [row for row in rows
+                      if number(row.get("race_texture_slots")) and row["race_texture_slots"] == 4
+                      and number(row.get("race_texture_batches"))]
+        batch_modes = sorted({int(row["race_texture_slots"]) for row in rows
+                              if number(row.get("race_texture_slots")) and row["race_texture_slots"] in (0, 4)})
         result["race_world_interval_comparison"][label] = {
             "samples": len(rows),
             **render_conditions(rows),
@@ -424,6 +429,8 @@ def summarize(data, *, desktop=False):
             "process_cpu_ms_per_presentation": metric_per_presentation(rows, "process_cpu_ms_interval"),
             "main_cpu_ms_per_presentation": metric_per_presentation(rows, "main_cpu_ms_interval"),
             "renderer_calls_per_presentation": metric_per_presentation(renderer_rows, "renderer_calls_interval"),
+            "race_texture_slots_observed": batch_modes,
+            "race_texture_batches_per_presentation": metric_per_presentation(batch_rows, "race_texture_batches"),
             "renderer_queue_ms_per_presentation": metric_per_presentation(renderer_rows, "renderer_queue_ms_interval"),
             "renderer_execution_ms_per_presentation": metric_per_presentation(renderer_rows, "renderer_execution_ms_interval"),
             **stable_interval_metrics(rows),

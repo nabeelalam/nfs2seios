@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "MainThreadHarness.h"
+#include "FramePresentation.h"
 #include <atomic>
 #include <cstdio>
 #include <stdexcept>
@@ -11,7 +12,19 @@ int main(){
     CHECK(nfs::renderer_operation([&]{return ++value;})==1);
     const auto disabled=nfs::take_renderer_timing();
     CHECK(disabled.calls==0 && disabled.queue_ns==0 && disabled.execution_ns==0 && disabled.execution_max_ns==0 && disabled.queue_max_ns==0);
+    nfs_note_race_texture_batches(4,12);
+    CHECK(nfs::take_renderer_timing().race_texture_slots==-1);
     nfs::set_renderer_timing_capture(true);
+    nfs_note_race_texture_batches(4,5);
+    nfs_note_race_texture_batches(4,7);
+    const auto active=nfs::take_renderer_timing();
+    CHECK(active.race_texture_slots==4 && active.race_texture_batches==12);
+    CHECK(nfs::take_renderer_timing().race_texture_slots==-1);
+    nfs_note_race_texture_batches(0,0);
+    CHECK(nfs::take_renderer_timing().race_texture_slots==0);
+    nfs_note_race_texture_batches(0,0);
+    nfs_note_race_texture_batches(4,3);
+    CHECK(nfs::take_renderer_timing().race_texture_slots==-1);
     // A blocked owner must be reflected in queue time, before the operation begins.
     std::promise<void> owner_entered, release_owner;
     struct OwnerGate {std::promise<void> &entered;std::future<void> release;} owner_gate{

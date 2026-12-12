@@ -103,6 +103,14 @@ def add_race_texture_batching(text):
     runtime = Path(__file__).with_name("race_texture_batching_runtime.inc").read_text(encoding="utf-8")
     text = replace_once(text, draw, runtime + "\n" + draw + "\n    exp_batch_flush();")
 
+    present = "    if(presented)nfs_frame_presented_with_content(sdlWin,swapCallNs,content);"
+    text = replace_once(text, present, """    if (presented) {
+        nfs_frame_presented_with_content(sdlWin,swapCallNs,content);
+        if (content == NFS_FRAME_RACE_WORLD)
+            nfs_note_race_texture_batches(exp_batch_enabled ? 4u : 0u, exp_frame_batch_draws);
+    }
+    exp_frame_batch_draws = 0;""")
+
     # Uploads and presentation can replace texture unit zero behind TexSource.
     for operation in ("static void uploadTexture(TextureInfo *ti)",
                       "static BOOL presentFrontSurface(void)"):
