@@ -18,12 +18,21 @@ static void exp_batch_flush(void)
     GLint active,program,old[4];
     glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
     glGetIntegerv(GL_CURRENT_PROGRAM,&program);
-    glUseProgram(g_shaderProgram);
+    const int program_changed=(GLuint)program!=g_shaderProgram;
+    if(program_changed)glUseProgram(g_shaderProgram);
     nfs_hd_sync_uniform();
+    GLenum active_unit=(GLenum)active;
+    unsigned changed_bindings=0;
     for(unsigned i=0;i<exp_batch_slots;++i){
-        glActiveTexture(units[i]);
+        if(active_unit!=units[i]){
+            glActiveTexture(units[i]);
+            active_unit=units[i];
+        }
         glGetIntegerv(GL_TEXTURE_BINDING_2D,&old[i]);
-        glBindTexture(GL_TEXTURE_2D,exp_textures[i]);
+        if((GLuint)old[i]!=exp_textures[i]){
+            glBindTexture(GL_TEXTURE_2D,exp_textures[i]);
+            changed_bindings|=1u<<i;
+        }
     }
     glVertexAttribPointer(g_aPositionLoc,3,GL_FLOAT,GL_FALSE,0,exp_vertices);
     glVertexAttribPointer(g_aTexCoordLoc,4,GL_FLOAT,GL_FALSE,0,exp_uv);
@@ -35,12 +44,16 @@ static void exp_batch_flush(void)
     glVertexAttribPointer(g_aTexCoordLoc,4,GL_FLOAT,GL_FALSE,0,g_textureCoord);
     glVertexAttribPointer(g_aColorLoc,4,GL_UNSIGNED_BYTE,GL_TRUE,0,g_colorValues);
     glVertexAttribPointer(g_aFogLoc,1,GL_UNSIGNED_BYTE,GL_TRUE,0,g_fogCoord);
-    for(unsigned i=0;i<exp_batch_slots;++i){
-        glActiveTexture(units[i]);
+    for(unsigned i=exp_batch_slots;i-- > 0;){
+        if(!(changed_bindings&(1u<<i)))continue;
+        if(active_unit!=units[i]){
+            glActiveTexture(units[i]);
+            active_unit=units[i];
+        }
         glBindTexture(GL_TEXTURE_2D,(GLuint)old[i]);
     }
-    glActiveTexture((GLenum)active);
-    glUseProgram((GLuint)program);
+    if(active_unit!=(GLenum)active)glActiveTexture((GLenum)active);
+    if(program_changed)glUseProgram((GLuint)program);
     exp_batch_count=exp_batch_slots=0;
 }
 static int exp_batch_capture(void)
