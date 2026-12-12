@@ -53,11 +53,11 @@ int main(){
         result.set_value(passed);finished=true;
     });
     // Service the actual Apple main queue, not an SDL pump or test scheduler.
-    bool capped=false;
+    unsigned mode=0;
     while(!finished){
         if(std::chrono::steady_clock::now()>deadline)std::_Exit(2);
-        nfs::wait_for_main_work(capped);
-        capped=!capped;
+        nfs::wait_for_main_work(mode==1,mode==2);
+        mode=(mode+1)%3;
     }
     worker.join();const bool passed=result.get_future().get();nfs::bind_main_thread_bridge(nullptr);
     if(!passed){std::fprintf(stderr,"FAIL: Apple main queue operation\n");return 1;}

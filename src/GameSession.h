@@ -14,6 +14,7 @@ public:
     ~GameSession(); // Owner must wait for finished before destruction/SDL_Quit.
     void start(uint32_t function=0); // Zero selects the original _start.
     void poll();
+    bool foreground() const; // SDL main thread only.
     void request_stop();
     GameSessionResult result();
 };

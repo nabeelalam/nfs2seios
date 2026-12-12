@@ -23,13 +23,15 @@ static void schedule(MainTask task,void *context){
     if(request.failure)std::rethrow_exception(request.failure);
 }
 MainScheduler apple_main_thread_scheduler(){return schedule;}
-void wait_for_main_work(bool capped_frame_rate){
+void wait_for_main_work(bool capped_frame_rate,bool backgrounded){
     // UIKit's SDL backend has no native event wait. SDL's fallback sleeps,
     // and a GCD renderer submission cannot wake that sleep. Service the run
     // loop instead: queued synchronous graphics work wakes it immediately.
     // The optional 30 FPS lock leaves longer idle gaps. Continue to poll
     // queued SDL events with a small bound even if no run-loop source fires.
-    const CFTimeInterval maximum_wait = capped_frame_rate ? 0.004 : 0.001;
+    // Background input is suspended. Keep draining native sources and retain
+    // a bounded poll for cleanup and any SDL event without a run-loop source.
+    const CFTimeInterval maximum_wait = backgrounded ? 0.016 : (capped_frame_rate ? 0.004 : 0.001);
     const auto token=wait_capture.begin();
     if(!token){CFRunLoopRunInMode(kCFRunLoopDefaultMode,maximum_wait,true);return;}
     const auto start=std::chrono::steady_clock::now();

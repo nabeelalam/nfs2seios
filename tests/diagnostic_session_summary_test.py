@@ -233,6 +233,21 @@ class SummaryTests(unittest.TestCase):
         self.assertAlmostEqual(cadence["display_link_callbacks_per_second"]["median"], 60)
         self.assertEqual(cadence["display_link_mean_target_ms"]["median"], 16.667)
 
+    def test_display_target_fraction_uses_only_measured_intervals(self):
+        rows = [sample(0),
+                dict(sample(1), interval_s=1, display_link_callbacks=60,
+                     display_link_targets_over_20ms=0),
+                dict(sample(2), interval_s=1, display_link_callbacks=30,
+                     display_link_targets_over_20ms=30),
+                dict(sample(3), interval_s=1, display_link_callbacks=60),
+                dict(sample(4), interval_s=1, display_link_callbacks=30,
+                     display_link_targets_over_20ms=31)]
+        pacing = summary.summarize(fixture(rows))["stable_interval_comparison"]["off"]
+        self.assertEqual(pacing["display_link_target_samples"], 90)
+        self.assertAlmostEqual(pacing["display_link_target_over_20ms_fraction"], 1/3)
+        legacy = summary.summarize(fixture(rows[2:]))["stable_interval_comparison"]["off"]
+        self.assertIsNone(legacy["display_link_target_over_20ms_fraction"])
+
     def test_display_callback_lateness_uses_measured_callbacks(self):
         rows = [sample(0),
                 dict(sample(1), interval_s=1, display_link_callbacks=60,

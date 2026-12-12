@@ -145,6 +145,7 @@ static NSURL *recording_folder(){
             sample.display_link_target_ms=1000*_display.target_seconds/_display.callbacks;
             sample.display_link_late_callbacks=_display.late_callbacks;
             sample.display_link_max_late_ms=_display.max_late_ms;
+            sample.display_link_targets_over_20ms=_display.target_over_20ms;
         }
     }
     _display={};

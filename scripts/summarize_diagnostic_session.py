@@ -95,6 +95,7 @@ def stable_interval_metrics(rows):
     display_rates = []
     display_targets = []
     callback_total = late_callback_total = 0
+    measured_targets = slow_targets = 0
     callback_max_late_ms = []
     for row in rows:
         swaps = row.get("swap_intervals_count")
@@ -149,6 +150,11 @@ def stable_interval_metrics(rows):
             display_rates.append(callbacks / interval)
             if callbacks and number(target, 1000) and target > 0:
                 display_targets.append(target)
+            slow_display_targets = row.get("display_link_targets_over_20ms")
+            if (callbacks and callbacks == int(callbacks) and number(slow_display_targets, callbacks)
+                    and slow_display_targets == int(slow_display_targets)):
+                measured_targets += callbacks
+                slow_targets += slow_display_targets
             late_callbacks = row.get("display_link_late_callbacks")
             max_late = row.get("display_link_max_late_ms")
             if callbacks and number(late_callbacks, callbacks) and number(max_late):
@@ -186,6 +192,8 @@ def stable_interval_metrics(rows):
         "swap_host_max_ms": max(swap_host_maxima, default=None),
         "display_link_callbacks_per_second": distribution(display_rates),
         "display_link_mean_target_ms": distribution(display_targets),
+        "display_link_target_samples": measured_targets,
+        "display_link_target_over_20ms_fraction": slow_targets / measured_targets if measured_targets else None,
         "display_link_late_callback_fraction": late_callback_total / callback_total if callback_total else None,
         "display_link_max_late_ms": max(callback_max_late_ms, default=None),
         "renderer_queue_ms_per_call": distribution(queue),
@@ -508,6 +516,8 @@ def compare_power_sessions(normal, low_power):
             "renderer_execution_max_ms": pacing["renderer_execution_max_ms"],
             "median_display_callbacks_per_second": pacing["display_link_callbacks_per_second"]["median"],
             "median_display_target_ms": pacing["display_link_mean_target_ms"]["median"],
+            "display_link_target_samples": pacing["display_link_target_samples"],
+            "display_link_target_over_20ms_fraction": pacing["display_link_target_over_20ms_fraction"],
             "display_link_late_callback_fraction": pacing["display_link_late_callback_fraction"],
             "display_link_max_late_ms": pacing["display_link_max_late_ms"],
             "mean_swap_host_ms": pacing["swap_host_ms_per_call"],

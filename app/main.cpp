@@ -144,7 +144,11 @@ int main(int argc,char **argv){
                     timing_start=now;
                 }
 #endif
+#if defined(SDL_PLATFORM_IOS)
+                nfs::wait_for_main_work(nfs_frame_limit()==30,!session->foreground());
+#else
                 nfs::wait_for_main_work(nfs_frame_limit()==30);
+#endif
             }
             const auto result=session->result();
             nfs::app_log("Native game app stopped","exit="+std::to_string(result.exit_code)+" error="+result.error);

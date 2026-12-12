@@ -231,6 +231,7 @@ GameSession::~GameSession()=default;
 void GameSession::start(uint32_t function){if(impl->started)throw std::logic_error("Original game session already started");impl->started=true;impl->thread=std::thread([self=impl.get(),function]{self->run(function?function:game_id_start);});}
 void GameSession::request_stop(){impl->request_stop();}
 GameSessionResult GameSession::result(){std::lock_guard<std::mutex> lock(impl->result_mutex);return impl->state;}
+bool GameSession::foreground() const{return impl->foreground;}
 void GameSession::poll(){
     if(!SDL_IsMainThread())throw std::logic_error("Game event polling needs app main thread");
     if(auto error=impl->workers.take_failure()){

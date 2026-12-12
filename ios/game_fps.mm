@@ -4,6 +4,7 @@
 #import <mach/mach.h>
 #include <SDL3/SDL.h>
 #include "FramePresentation.h"
+#include "StallSampleWindow.h"
 #include "EngineThreadMetrics.h"
 #include "SystemCpuLoad.h"
 #include "GameTrace.h"
@@ -20,36 +21,40 @@ namespace {
 // prevent the bounded report. No game files, host paths or user text are read.
 class StallMonitor {
     std::atomic<bool> active{false};std::atomic<uint64_t> pumps{0},frames{0};
-    std::mutex mutex;std::condition_variable changed;bool stop=false;
+    std::mutex mutex;std::condition_variable changed;bool stop=false;uint64_t activation=0;
     std::thread thread;
     static double cpu_seconds(){struct rusage usage{};if(getrusage(RUSAGE_SELF,&usage))return -1;return usage.ru_utime.tv_sec+usage.ru_stime.tv_sec+(usage.ru_utime.tv_usec+usage.ru_stime.tv_usec)/1000000.0;}
     void run(){
         std::unique_lock<std::mutex> lock(mutex);
-        uint64_t previous=0,previous_pumps=0;unsigned stale=0;bool reported=false;
+        nfs::StallSampleWindow samples;
+        uint64_t observed_activation=0;
         double stall_cpu=-1;std::string first_calls;
         for(;;){
-            changed.wait(lock,[&]{return stop || active.load();});if(stop)return;
-            if(changed.wait_for(lock,std::chrono::seconds(1),[&]{return stop || !active.load();})){
-                if(stop)return;stale=0;previous=frames.load();continue;
+            changed.wait(lock,[&]{return stop || active.load(std::memory_order_relaxed);});
+            if(stop)return;
+            if(observed_activation!=activation){
+                observed_activation=activation;
+                samples.reset(frames.load(std::memory_order_relaxed),pumps.load(std::memory_order_relaxed));
             }
-            const auto current=frames.load(),main=pumps.load();
-            if(current && current==previous)++stale;else stale=0;
-            if(stale==1 && !reported){stall_cpu=cpu_seconds();first_calls=nfs::sampled_game_calls();}
-            previous=current;
-            if(stale>=10 && !reported){
-                reported=true;lock.unlock();
+            if(changed.wait_for(lock,std::chrono::seconds(1),[&]{
+                return stop || activation!=observed_activation;
+            }))continue;
+            const auto current=frames.load(std::memory_order_relaxed);
+            const auto sample=samples.sample(current,pumps.load(std::memory_order_relaxed));
+            if(sample.first_stale){stall_cpu=cpu_seconds();first_calls=nfs::sampled_game_calls();}
+            if(sample.report){
+                lock.unlock();
                 @autoreleasepool {
                     const auto calls=nfs::sampled_game_calls();
                     const double current_cpu=cpu_seconds();
                     NSString *report=[NSString stringWithFormat:@"NFS II SE presentation stall report\nBuild %@\nNo new frame for at least 10 seconds; cause unconfirmed.\nMain event loop advanced in last sample: %@\nPresented frames: %llu\nLow Power Mode: %@\nFrame limit: %d\nProcess CPU seconds between first and last stall samples: %.4f (-1 means unavailable)\nFirst sample:\n%s\nLast sample:\n%s\n",
-                        [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"],main!=previous_pumps?@"yes":@"no",(unsigned long long)current,
+                        [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"],sample.pump_advanced?@"yes":@"no",(unsigned long long)current,
                         NSProcessInfo.processInfo.lowPowerModeEnabled?@"on":@"off",nfs_frame_limit(),stall_cpu>=0 && current_cpu>=stall_cpu?current_cpu-stall_cpu:-1,first_calls.c_str(),calls.c_str()];
                     NSURL *folder=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
                     if(folder)[report writeToURL:[folder URLByAppendingPathComponent:@"NFSIISE-stall.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
                 }
                 lock.lock();
             }
-            previous_pumps=main;
         }
     }
 public:
@@ -60,7 +65,14 @@ public:
         if(state==2){frames.fetch_add(1,std::memory_order_relaxed);return;}
         if(state==1)pumps.fetch_add(1,std::memory_order_relaxed);
         const bool next=state==1;
-        if(active.exchange(next)!=next){std::lock_guard<std::mutex> lock(mutex);changed.notify_all();}
+        // Foreground/background updates come from the SDL main thread.
+        if(active.load(std::memory_order_relaxed)==next)return;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            active.store(next,std::memory_order_relaxed);
+            ++activation;
+        }
+        changed.notify_all();
     }
 };
 StallMonitor &stall_monitor(){static StallMonitor monitor;return monitor;}

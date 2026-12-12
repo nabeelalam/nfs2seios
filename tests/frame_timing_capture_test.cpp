@@ -1,7 +1,36 @@
 // SPDX-License-Identifier: MIT
 #include "FrameTimingCapture.h"
+#include "StallSampleWindow.h"
 #include <cassert>
+
+static void verify_stall_recovery() {
+    nfs::StallSampleWindow samples;
+    for (unsigned i = 0; i < 20; ++i) {
+        const auto blank = samples.sample(0, i);
+        assert(!blank.first_stale && !blank.report);
+    }
+    samples.reset(8, 20);
+    for (unsigned i = 1; i <= 20; ++i) {
+        const auto stalled = samples.sample(8, 20 + i / 2);
+        assert(stalled.first_stale == (i == 1));
+        assert(stalled.report == (i == 10));
+        assert(stalled.pump_advanced == (i % 2 == 0));
+    }
+    assert(!samples.sample(9, 40).report);
+    for (unsigned i = 1; i <= 10; ++i) {
+        const auto stalled = samples.sample(9, 40);
+        assert(stalled.first_stale == (i == 1));
+        assert(stalled.report == (i == 10));
+        assert(!stalled.pump_advanced);
+    }
+    samples.reset(10, 41);
+    for (unsigned i = 0; i < 9; ++i) assert(!samples.sample(10, 41).report);
+    samples.reset(10, 41);
+    assert(samples.sample(10, 41).first_stale);
+}
+
 int main(){
+ verify_stall_recovery();
  nfs::FrameTimingCapture c;NfsFrameTiming rows[1024]{};
  assert(!c.snapshot().enabled);c.presented(10);assert(c.drain(rows,1024)==0);
  c.published(100,59.5);auto s=c.snapshot();assert(s.fps_timestamp_ns==100&&s.fps==59.5);
