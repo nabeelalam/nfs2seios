@@ -5,7 +5,7 @@
 static struct {
  GLuint program, fbo, color,panoramaTexture;
  NfsHistoryPanoramaView panorama;unsigned char panoramaSha[32];unsigned panoramaWidth,panoramaHeight;
- GLint image, centerWidth, leftTint, rightTint, edgeInset, reflectionDepth, photoBackdrop,panoramaSampler,hasPanorama,panoramaCenter,panoramaTexel;
+ GLint image, centerWidth, leftTint, rightTint, edgeInset, reflectionDepth, photoBackdrop,showcaseBackdrop,panoramaSampler,hasPanorama,panoramaCenter,panoramaTexel;
  unsigned width, height, page, nativeWidth,lastMarkedPage;
  uintptr_t context;
  uint64_t generation, clearEvent;
@@ -73,7 +73,7 @@ static int nfs_info_wide_prepare_program(void){
  const char* vertex="attribute vec4 vertex;varying highp vec2 uv;"
   "void main(){gl_Position=vec4(vertex.xy,0.,1.);uv=vertex.zw;}";
  const char* fragment="precision highp float;varying highp vec2 uv;"
-  "uniform sampler2D image;uniform float centerWidth,edgeInset,reflectionDepth;uniform vec3 leftTint,rightTint;uniform bool photoBackdrop;"
+  "uniform sampler2D image;uniform float centerWidth,edgeInset,reflectionDepth;uniform vec3 leftTint,rightTint;uniform bool photoBackdrop;uniform bool showcaseBackdrop;"
   "uniform sampler2D panoramaImage;uniform bool hasPanorama;uniform float panoramaCenter,panoramaTexel;"
   "void main(){float x=(uv.x-.5)/centerWidth+.5;"
   "if(x>=0.&&x<=1.){gl_FragColor=texture2D(image,vec2(clamp(x,edgeInset,1.-edgeInset),uv.y));return;}"
@@ -84,6 +84,18 @@ static int nfs_info_wide_prepare_program(void){
   "gl_FragColor=texture2D(panoramaImage,vec2(clamp(panoramaX,0.,1.),1.-uv.y));return;}"
   "float edge=x<0.?0.:1.;vec3 extensionTint=mix(leftTint,rightTint,edge);"
   "float distanceFromEdge=abs(x-edge);"
+  "if(showcaseBackdrop){"
+  "float sampleX=mix(edgeInset,1.-edgeInset,edge);"
+  "vec3 edgeColor=texture2D(image,vec2(sampleX,uv.y)).rgb;"
+  "float side=clamp(distanceFromEdge/max(.001,(1./centerWidth-1.)*.5),0.,1.);"
+  "float softness=.09*side;"
+  "vec3 continuation=.36*edgeColor;"
+  "continuation+=.24*texture2D(image,vec2(sampleX,clamp(uv.y-softness,0.,1.))).rgb;"
+  "continuation+=.24*texture2D(image,vec2(sampleX,clamp(uv.y+softness,0.,1.))).rgb;"
+  "continuation+=.08*texture2D(image,vec2(sampleX,clamp(uv.y-2.*softness,0.,1.))).rgb;"
+  "continuation+=.08*texture2D(image,vec2(sampleX,clamp(uv.y+2.*softness,0.,1.))).rgb;"
+  "float falloff=smoothstep(0.,1.,side);"
+  "gl_FragColor=vec4(mix(continuation*(1.-.22*falloff),extensionTint,.16*falloff),1.);return;}"
   "if(photoBackdrop){"
   "float sampleX=mix(edgeInset,1.-edgeInset,edge);"
   "vec3 original=texture2D(image,vec2(sampleX,uv.y)).rgb;"
@@ -124,7 +136,8 @@ static int nfs_info_wide_prepare_program(void){
  nfs_info_wide.edgeInset=glGetUniformLocation(program,"edgeInset");
  nfs_info_wide.reflectionDepth=glGetUniformLocation(program,"reflectionDepth");
  nfs_info_wide.photoBackdrop=glGetUniformLocation(program,"photoBackdrop");
- if(nfs_info_wide.panoramaSampler<0||nfs_info_wide.hasPanorama<0||nfs_info_wide.panoramaCenter<0||nfs_info_wide.panoramaTexel<0||nfs_info_wide.photoBackdrop<0||nfs_info_wide.reflectionDepth<0||nfs_info_wide.edgeInset<0||nfs_info_wide.image<0||nfs_info_wide.centerWidth<0||nfs_info_wide.leftTint<0||nfs_info_wide.rightTint<0){
+ nfs_info_wide.showcaseBackdrop=glGetUniformLocation(program,"showcaseBackdrop");
+ if(nfs_info_wide.panoramaSampler<0||nfs_info_wide.hasPanorama<0||nfs_info_wide.panoramaCenter<0||nfs_info_wide.panoramaTexel<0||nfs_info_wide.photoBackdrop<0||nfs_info_wide.showcaseBackdrop<0||nfs_info_wide.reflectionDepth<0||nfs_info_wide.edgeInset<0||nfs_info_wide.image<0||nfs_info_wide.centerWidth<0||nfs_info_wide.leftTint<0||nfs_info_wide.rightTint<0){
   glDeleteProgram(program);
   return 0;
  }
@@ -180,6 +193,7 @@ static GLuint nfs_info_wide_present(GLuint front,GLuint source,int width,int hei
   glUniform1f(nfs_info_wide.panoramaTexel,panoramaReady?1.f/nfs_info_wide.panorama.width:0.f);
 
   glUniform1i(nfs_info_wide.photoBackdrop,page==5);
+  glUniform1i(nfs_info_wide.showcaseBackdrop,page==4);
   glUniform1f(nfs_info_wide.centerWidth,(4.f*height)/(3.f*width));
   // Authenticated slideshow composition fills the source right to its edges.
   // Preserve those photo pixels; other pages retain their viewport-edge guard.
