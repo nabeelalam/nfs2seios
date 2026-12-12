@@ -8,6 +8,14 @@
 int main(){
     nfs_trace_guest_call(0xf0001111,0x10002222);
     if(nfs::sampled_game_calls().find("0xf0001111@0x10002222")==std::string::npos)return 1;
+    for(unsigned i=1;i<=35;++i)nfs_trace_guest_call(0x2000+i,0x3000+i);
+    std::string expected="recent native game calls (oldest first):";
+    for(unsigned i=4;i<=35;++i){
+        char entry[32];
+        std::snprintf(entry,sizeof(entry)," 0x%x@0x%x",0x2000+i,0x3000+i);
+        expected+=entry;
+    }
+    if(nfs::recent_game_calls()!=expected)return 3;
     // More than the fixed slot capacity must remain safe; leases are reusable.
     for(unsigned round=0;round<2;++round){
         std::atomic<unsigned> ready{0};std::atomic<bool> release{false};std::vector<std::thread> workers;

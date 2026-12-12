@@ -4,7 +4,7 @@
 #include <atomic>
 #include <array>
 namespace {
-struct Call {uint32_t id=0,stack=0;};thread_local Call calls[32];thread_local unsigned next=0,count=0;
+struct Call {uint32_t id=0,stack=0;};
 // Each writer owns a separate cache line. No shared counter or allocation on
 // the call path; the monitor reads these words only after a presentation stall.
 struct alignas(64) Sample {std::atomic<bool> owned{false};std::atomic<uint64_t> value{0};};
@@ -17,12 +17,43 @@ struct Lease {
     ~Lease(){if(slot){slot->value=0;slot->owned=false;}}
 };
 thread_local Lease lease;
+// Keep the ring and its cursor in one statically initialized TLS object.
+// The destructor-bearing lease is only accessed on the first trace call.
+struct TraceState {
+    Call calls[32]{};
+    unsigned next=0,count=0;
+    Sample *slot=nullptr;
+    bool attempted_lease=false;
+};
+thread_local TraceState trace;
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+void acquire_trace_slot(TraceState &state) noexcept {
+    state.slot=lease.slot;
+    state.attempted_lease=true;
+}
 }
 extern "C" void nfs_trace_guest_call(uint32_t id,uint32_t stack) noexcept{
-    calls[next]={id,stack};next=(next+1)%32;if(count<32)++count;
-    if(lease.slot)lease.slot->value.store((uint64_t(id)<<32)|stack,std::memory_order_relaxed);
+    auto &state=trace;
+    state.calls[state.next]={id,stack};
+    state.next=(state.next+1)%32;
+    if(state.count<32)++state.count;
+    if(!state.attempted_lease)acquire_trace_slot(state);
+    if(state.slot)state.slot->value.store((uint64_t(id)<<32)|stack,std::memory_order_relaxed);
 }
-namespace nfs {std::string recent_game_calls(){std::ostringstream text;text<<"recent native game calls (oldest first):";for(unsigned i=0;i<count;++i){const auto &call=calls[(next+32-count+i)%32];text<<" 0x"<<std::hex<<call.id<<"@0x"<<call.stack;}return text.str();}}
+namespace nfs {
+std::string recent_game_calls(){
+    const auto &state=trace;
+    std::ostringstream text;
+    text<<"recent native game calls (oldest first):";
+    for(unsigned i=0;i<state.count;++i){
+        const auto &call=state.calls[(state.next+32-state.count+i)%32];
+        text<<" 0x"<<std::hex<<call.id<<"@0x"<<call.stack;
+    }
+    return text.str();
+}
+}
 namespace nfs {
 void set_opponents_visit_sink(OpponentsVisitSink sink) noexcept {
     opponents_visit_sink.store(sink,std::memory_order_release);
