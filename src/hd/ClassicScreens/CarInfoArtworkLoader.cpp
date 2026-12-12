@@ -8,6 +8,7 @@
 #include "CarInfoSourceCatalog.h"
 #include "TextureDigest.h"
 #include "InformationArtworkRows.h"
+#include "FilteredInformationArtwork.h"
 #include <zlib.h>
 #include <array>
 #include <cstring>
@@ -28,12 +29,45 @@ std::vector<unsigned char>inflateExact(const std::vector<unsigned char>&file,siz
  if(!ended){unsigned char extra=0;owner.z.next_out=&extra;owner.z.avail_out=1;const auto before=owner.z.total_out;need(inflate(&owner.z,Z_FINISH)==Z_STREAM_END&&owner.z.total_out==before,"CarInfo output has trailing data");}
  need(owner.z.avail_in==0&&owner.z.total_out==bytes,"CarInfo compressed input has trailing data");return out;
 }
-void image(NfsCarInfoArtImage&out,std::vector<unsigned char>&payload,size_t&at,bool filtered){
- need(at<=payload.size()&&48<=payload.size()-at,"CarInfo image metadata is truncated");const auto*p=payload.data()+at;out.sourceIndex=le32(p);out.format=1;out.width=le32(p+4);out.height=le32(p+8);need(le32(p+12)==0,"CarInfo image metadata flags are invalid");out.logicalBounds={lefloat(p+16),lefloat(p+20),lefloat(p+24),lefloat(p+28)};out.focalBounds={lefloat(p+32),lefloat(p+36),lefloat(p+40),lefloat(p+44)};at+=48;
- need(out.width&&out.height&&out.width<=8192&&out.height<=8192&&size_t(out.width)<=MaxPayload/4/out.height,"CarInfo image dimensions are invalid");const size_t count=size_t(out.width)*out.height*4;need(count<=payload.size()-at,"CarInfo image exceeds payload");out.bytes=count;if(filtered)nfs::restoreInformationArtworkRows(payload.data()+at,size_t(out.width)*4,count);out.pixels=payload.data()+at;need(nfs_texture_sha256(out.pixels,out.bytes,out.sha)!=0,"CarInfo image digest failed");at+=count;
+NfsCarInfoArtImage readImageMetadata(const unsigned char* data) {
+    NfsCarInfoArtImage image{};
+    image.sourceIndex=le32(data);
+    image.width=le32(data+4);
+    image.height=le32(data+8);
+    image.format=1;
+    need(le32(data+12)==0,"CarInfo image metadata flags are invalid");
+    image.logicalBounds={lefloat(data+16),lefloat(data+20),lefloat(data+24),lefloat(data+28)};
+    image.focalBounds={lefloat(data+32),lefloat(data+36),lefloat(data+40),lefloat(data+44)};
+    need(image.width && image.height && image.width<=8192 && image.height<=8192 &&
+         size_t(image.width)<=MaxPayload/4/image.height,"CarInfo image dimensions are invalid");
+    image.bytes=size_t(image.width)*image.height*4;
+    return image;
+}
+
+void image(NfsCarInfoArtImage& out,std::vector<unsigned char>& payload,size_t& at,bool filtered) {
+    need(at<=payload.size() && 48<=payload.size()-at,"CarInfo image metadata is truncated");
+    out=readImageMetadata(payload.data()+at);
+    at+=48;
+    need(out.bytes<=payload.size()-at,"CarInfo image exceeds payload");
+    if(filtered)nfs::restoreInformationArtworkRows(payload.data()+at,size_t(out.width)*4,out.bytes);
+    out.pixels=payload.data()+at;
+    need(nfs_texture_sha256(out.pixels,out.bytes,out.sha)!=0,"CarInfo image digest failed");
+    at+=out.bytes;
+}
+
+int decodeFiltered(std::vector<unsigned char> file,size_t payloadBytes) {
+    std::vector<unsigned char> payload;
+    std::vector<nfs_car_info::OwnedImage> images;
+    nfs::decodeFilteredInformationPack(file,payloadBytes,NFS_CAR_INFO_SOURCE_COUNT,
+                                       readImageMetadata,payload,images);
+    std::vector<unsigned char>().swap(file);
+    need(nfs_car_info::installOwned(std::move(payload),images)!=0,"CarInfo immutable artwork was refused");
+    return 1;
 }
 int decodeAndInstall(std::vector<unsigned char> file,const std::array<unsigned char,32>&expected,size_t payloadBytes){
- unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"CarInfo artwork digest differs from pin");const auto version=le32(file.data()+8);need(!std::memcmp(file.data(),"NFSCARIF",8)&&(version==1||version==2)&&le32(file.data()+12)==payloadBytes,"CarInfo artwork header is invalid");auto payload=inflateExact(file,payloadBytes);std::vector<unsigned char>().swap(file);need(payload.size()>=8,"CarInfo metadata is truncated");const uint32_t imageCount=le32(payload.data());need(imageCount&&imageCount<=NFS_CAR_INFO_SOURCE_COUNT&&le32(payload.data()+4)==0,"CarInfo image count is invalid");std::vector<NfsCarInfoArtImage>images(imageCount);size_t at=8;for(auto&i:images)image(i,payload,at,version==2);need(at==payload.size(),"CarInfo artwork payload has trailing bytes");std::vector<nfs_car_info::OwnedImage>owned;owned.reserve(images.size());for(const auto&i:images){nfs_car_info::OwnedImage entry;entry.image=i;entry.offset=size_t(i.pixels-payload.data());entry.image.pixels=nullptr;owned.push_back(entry);}need(nfs_car_info::installOwned(std::move(payload),owned)!=0,"CarInfo immutable artwork was refused");return 1;
+ unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"CarInfo artwork digest differs from pin");const auto version=le32(file.data()+8);need(!std::memcmp(file.data(),"NFSCARIF",8)&&(version==1||version==2||version==3)&&le32(file.data()+12)==payloadBytes,"CarInfo artwork header is invalid");
+ if(version==3)return decodeFiltered(std::move(file),payloadBytes);
+ auto payload=inflateExact(file,payloadBytes);std::vector<unsigned char>().swap(file);need(payload.size()>=8,"CarInfo metadata is truncated");const uint32_t imageCount=le32(payload.data());need(imageCount&&imageCount<=NFS_CAR_INFO_SOURCE_COUNT&&le32(payload.data()+4)==0,"CarInfo image count is invalid");std::vector<NfsCarInfoArtImage>images(imageCount);size_t at=8;for(auto&i:images)image(i,payload,at,version==2);need(at==payload.size(),"CarInfo artwork payload has trailing bytes");std::vector<nfs_car_info::OwnedImage>owned;owned.reserve(images.size());for(const auto&i:images){nfs_car_info::OwnedImage entry;entry.image=i;entry.offset=size_t(i.pixels-payload.data());entry.image.pixels=nullptr;owned.push_back(entry);}need(nfs_car_info::installOwned(std::move(payload),owned)!=0,"CarInfo immutable artwork was refused");return 1;
 }
 }
 extern "C" int nfs_car_info_art_load_file(const char*path,char*error,size_t capacity){

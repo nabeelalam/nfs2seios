@@ -6,6 +6,7 @@
 #include "TrackInfoSourceCatalog.h"
 #include "TextureDigest.h"
 #include "InformationArtworkRows.h"
+#include "FilteredInformationArtwork.h"
 #include <zlib.h>
 #include <array>
 #include <cstring>
@@ -26,12 +27,53 @@ std::vector<unsigned char>inflateExact(const std::vector<unsigned char>&file,siz
  if(!ended){unsigned char extra=0;owner.z.next_out=&extra;owner.z.avail_out=1;const auto before=owner.z.total_out;need(inflate(&owner.z,Z_FINISH)==Z_STREAM_END&&owner.z.total_out==before,"TrackInfo output has trailing data");}
  need(owner.z.avail_in==0&&owner.z.total_out==bytes,"TrackInfo compressed input has trailing data");return out;
 }
-void image(NfsTrackInfoArtImage&out,std::vector<unsigned char>&payload,size_t&at,bool filtered){
- need(at<=payload.size()&&48<=payload.size()-at,"TrackInfo image metadata is truncated");const auto*p=payload.data()+at;out.sourceIndex=le32(p);out.format=1;out.width=le32(p+4);out.height=le32(p+8);need(le32(p+12)==0,"TrackInfo image metadata flags are invalid");out.logicalBounds={lefloat(p+16),lefloat(p+20),lefloat(p+24),lefloat(p+28)};out.focalBounds={lefloat(p+32),lefloat(p+36),lefloat(p+40),lefloat(p+44)};at+=48;
- need(out.width&&out.height&&out.width<=8192&&out.height<=8192&&size_t(out.width)<=MaxPayload/4/out.height,"TrackInfo image dimensions are invalid");const size_t count=size_t(out.width)*out.height*4;need(count<=payload.size()-at,"TrackInfo image exceeds payload");out.bytes=count;if(filtered)nfs::restoreInformationArtworkRows(payload.data()+at,size_t(out.width)*4,count);out.pixels=payload.data()+at;need(nfs_texture_sha256(out.pixels,out.bytes,out.sha)!=0,"TrackInfo image digest failed");at+=count;
+NfsTrackInfoArtImage readImageMetadata(const unsigned char* data) {
+    NfsTrackInfoArtImage image{};
+    image.sourceIndex=le32(data);
+    image.width=le32(data+4);
+    image.height=le32(data+8);
+    image.format=1;
+    need(le32(data+12)==0,"TrackInfo image metadata flags are invalid");
+    image.logicalBounds={lefloat(data+16),lefloat(data+20),lefloat(data+24),lefloat(data+28)};
+    image.focalBounds={lefloat(data+32),lefloat(data+36),lefloat(data+40),lefloat(data+44)};
+    need(image.width && image.height && image.width<=8192 && image.height<=8192 &&
+         size_t(image.width)<=MaxPayload/4/image.height,"TrackInfo image dimensions are invalid");
+    image.bytes=size_t(image.width)*image.height*4;
+    return image;
+}
+
+void image(NfsTrackInfoArtImage& out,std::vector<unsigned char>& payload,size_t& at,bool filtered) {
+    need(at<=payload.size() && 48<=payload.size()-at,"TrackInfo image metadata is truncated");
+    out=readImageMetadata(payload.data()+at);
+    at+=48;
+    need(out.bytes<=payload.size()-at,"TrackInfo image exceeds payload");
+    if(filtered)nfs::restoreInformationArtworkRows(payload.data()+at,size_t(out.width)*4,out.bytes);
+    out.pixels=payload.data()+at;
+    need(nfs_texture_sha256(out.pixels,out.bytes,out.sha)!=0,"TrackInfo image digest failed");
+    at+=out.bytes;
+}
+
+int decodeFiltered(const std::vector<unsigned char>& file,size_t payloadBytes) {
+    struct Entry { NfsTrackInfoArtImage image; size_t offset; };
+    std::vector<unsigned char> payload;
+    std::vector<Entry> entries;
+    nfs::decodeFilteredInformationPack(file,payloadBytes,NFS_TRACK_INFO_SOURCE_COUNT,
+                                       readImageMetadata,payload,entries);
+    std::vector<NfsTrackInfoArtImage> images;
+    images.reserve(entries.size());
+    for(const auto& entry:entries) {
+        auto image=entry.image;
+        image.pixels=payload.data()+entry.offset;
+        images.push_back(image);
+    }
+    const NfsTrackInfoArtInput input{1,images.size(),images.data()};
+    need(nfs_track_info_art_install(&input)!=0,"TrackInfo immutable artwork was refused");
+    return 1;
 }
 int decodeAndInstall(const std::vector<unsigned char>&file,const std::array<unsigned char,32>&expected,size_t payloadBytes){
- unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"TrackInfo artwork digest differs from pin");const auto version=le32(file.data()+8);need(!std::memcmp(file.data(),"NFSTRKIF",8)&&(version==1||version==2)&&le32(file.data()+12)==payloadBytes,"TrackInfo artwork header is invalid");auto payload=inflateExact(file,payloadBytes);need(payload.size()>=8,"TrackInfo metadata is truncated");const uint32_t imageCount=le32(payload.data());need(imageCount&&imageCount<=NFS_TRACK_INFO_SOURCE_COUNT&&le32(payload.data()+4)==0,"TrackInfo image count is invalid");std::vector<NfsTrackInfoArtImage>images(imageCount);size_t at=8;for(auto&i:images)image(i,payload,at,version==2);need(at==payload.size(),"TrackInfo artwork payload has trailing bytes");NfsTrackInfoArtInput input{};input.schema=1;input.count=images.size();input.images=images.data();need(nfs_track_info_art_install(&input)!=0,"TrackInfo immutable artwork was refused");return 1;
+ unsigned char sha[32];need(nfs_texture_sha256(file.data(),file.size(),sha)&&!std::memcmp(sha,expected.data(),32),"TrackInfo artwork digest differs from pin");const auto version=le32(file.data()+8);need(!std::memcmp(file.data(),"NFSTRKIF",8)&&(version==1||version==2||version==3)&&le32(file.data()+12)==payloadBytes,"TrackInfo artwork header is invalid");
+ if(version==3)return decodeFiltered(file,payloadBytes);
+ auto payload=inflateExact(file,payloadBytes);need(payload.size()>=8,"TrackInfo metadata is truncated");const uint32_t imageCount=le32(payload.data());need(imageCount&&imageCount<=NFS_TRACK_INFO_SOURCE_COUNT&&le32(payload.data()+4)==0,"TrackInfo image count is invalid");std::vector<NfsTrackInfoArtImage>images(imageCount);size_t at=8;for(auto&i:images)image(i,payload,at,version==2);need(at==payload.size(),"TrackInfo artwork payload has trailing bytes");NfsTrackInfoArtInput input{};input.schema=1;input.count=images.size();input.images=images.data();need(nfs_track_info_art_install(&input)!=0,"TrackInfo immutable artwork was refused");return 1;
 }
 }
 extern "C" int nfs_track_info_art_load_file(const char*path,char*error,size_t capacity){

@@ -30,7 +30,7 @@ def unpack_history(packed, expected_sha):
     if not 16 < len(packed) <= MAX_FILE or packed[:8] != b"NFSHIST1":
         raise ValueError("Invalid History pack header")
     version, length = struct.unpack_from("<II", packed, 8)
-    if version != 1 or not 8 <= length <= MAX_PAYLOAD:
+    if version not in (1, 2) or not 8 <= length <= MAX_PAYLOAD:
         raise ValueError("Invalid History payload bounds")
     decoder = zlib.decompressobj()
     payload = decoder.decompress(packed[16:], length + 1)
@@ -55,7 +55,14 @@ def unpack_history(packed, expected_sha):
         at += 48
         if size > MAX_PAYLOAD or at + size > len(payload):
             raise ValueError("Truncated History pixels")
-        rows.append((metadata, payload[at:at + size]))
+        pixels = payload[at:at + size]
+        if version == 2:
+            stride = width * 4
+            decoded = bytearray(pixels)
+            for i in range(stride, size):
+                decoded[i] = (decoded[i] + decoded[i - stride]) & 255
+            pixels = bytes(decoded)
+        rows.append((metadata, pixels))
         at += size
     if at != len(payload):
         raise ValueError("History payload has trailing data")
