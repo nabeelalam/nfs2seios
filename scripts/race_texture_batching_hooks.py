@@ -1,124 +1,137 @@
-"""Opt-in texture batching for the GLES2 race world."""
+"""Generate opt-in GLES2 world texture batching with an original-shader fallback."""
+
+from pathlib import Path
+import re
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"Unexpected race batching anchor: {old}")
+    return text.replace(old, new, 1)
+
+
+SHADER_SAMPLE = '"vec4 sampled = vec4(0.0);if (uTextureEnabled > 0.5 || uHdActive > 0.5) sampled = texture2D(uTextureSampler, vTexCoord.st / vTexCoord.q);"'
+
+BATCH_SAMPLE = '''"vec4 sampled = vec4(0.0);if (uTextureEnabled > 0.5 || uHdActive > 0.5) {"
+"vec2 uv=vTexCoord.st/vTexCoord.q;"
+"if(vTexCoord.z < -3.5)sampled=texture2D(uBatch3,uv);"
+"else if(vTexCoord.z < -2.5)sampled=texture2D(uBatch2,uv);"
+"else if(vTexCoord.z < -1.5)sampled=texture2D(uBatch1,uv);"
+"else sampled=texture2D(uTextureSampler,uv);}"'''
+
+ORIGINAL_LINK = '''\t\tconst GLint fShaderLen = sizeof(g_fShaderSrc) - 1;
+
+\t\tconst GLchar *vShaderSrc = g_vShaderSrc;
+\t\tconst GLchar *fShaderSrc = g_fShaderSrc;
+
+\t\tg_vShader = glCreateShader(GL_VERTEX_SHADER);
+\t\tg_fShader = glCreateShader(GL_FRAGMENT_SHADER);
+
+\t\tglShaderSource(g_vShader, 1, &vShaderSrc, &vShaderLen);
+\t\tglShaderSource(g_fShader, 1, &fShaderSrc, &fShaderLen);
+
+\t\tglCompileShader(g_vShader);
+\t\tif (!checkShaderCompilation(g_vShader))
+\t\t\treturn false;
+\t\tglCompileShader(g_fShader);
+\t\tif (!checkShaderCompilation(g_fShader))
+\t\t\treturn false;
+
+\t\tg_shaderProgram = glCreateProgram();
+
+\t\tglAttachShader(g_shaderProgram, g_vShader);
+\t\tglAttachShader(g_shaderProgram, g_fShader);
+
+\t\tglLinkProgram(g_shaderProgram);
+\t\tif (!checkShaderProgram(g_shaderProgram))
+\t\t\treturn false;
+'''
+
+BATCH_LINK = '''        const GLchar *vShaderSrc = g_vShaderSrc;
+        GLint textureUnits=0;
+        glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&textureUnits);
+        exp_batch_enabled = textureUnits >= 7;
+        g_vShader = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(g_vShader,1,&vShaderSrc,&vShaderLen);
+        glCompileShader(g_vShader);
+        if(!checkShaderCompilation(g_vShader))return false;
+        for(;;){
+            const GLchar *fShaderSrc=exp_batch_enabled?exp_batch_fShaderSrc:g_fShaderSrc;
+            const GLint len=(GLint)strlen(fShaderSrc);
+            g_fShader=glCreateShader(GL_FRAGMENT_SHADER);
+            glShaderSource(g_fShader,1,&fShaderSrc,&len);
+            glCompileShader(g_fShader);
+            if(checkShaderCompilation(g_fShader)){
+                g_shaderProgram=glCreateProgram();
+                glAttachShader(g_shaderProgram,g_vShader);
+                glAttachShader(g_shaderProgram,g_fShader);
+                glLinkProgram(g_shaderProgram);
+                if(checkShaderProgram(g_shaderProgram))break;
+                glDeleteProgram(g_shaderProgram);g_shaderProgram=0;
+            }
+            glDeleteShader(g_fShader);g_fShader=0;
+            if(!exp_batch_enabled)return false;
+            exp_batch_enabled=0;
+        }'''
 
 
 def add_race_texture_batching(text):
-    def replace(old,new):
-        nonlocal text
-        if text.count(old) != 1:
-            raise ValueError(f"Unexpected race batching anchor: {old}")
-        text=text.replace(old,new,1)
-    anchor='"uniform sampler2D uTextureSampler;"\n\t"uniform sampler2D uHdTextureSampler;"'
-    replace(anchor,'"uniform sampler2D uTextureSampler;" "uniform sampler2D uBank0,uBank1,uBank2,uBank3;uniform float uBankActive;" "\\n#ifdef NFS_BANK_EIGHT\\n" "uniform sampler2D uBank4,uBank5,uBank6,uBank7;" "\\n#endif\\n"\n\t"uniform sampler2D uHdTextureSampler;"')
-    anchor='"vec4 sampled = vec4(0.0);if (uTextureEnabled > 0.5 || uHdActive > 0.5) sampled = texture2D(uTextureSampler, vTexCoord.st / vTexCoord.q);"'
-    replace(anchor,''' "vec4 sampled = vec4(0.0);vec2 uv=vTexCoord.st/vTexCoord.q;"
- "if(uTextureEnabled>0.5 || uHdActive>0.5){"
- "if(uBankActive<0.5)sampled=texture2D(uTextureSampler,uv);"
- "else if(vTexCoord.z<0.5)sampled=texture2D(uBank0,uv);"
- "else if(vTexCoord.z<1.5)sampled=texture2D(uBank1,uv);"
- "else if(vTexCoord.z<2.5)sampled=texture2D(uBank2,uv);"
- "\\n#ifdef NFS_BANK_EIGHT\\n"
- "else if(vTexCoord.z<3.5)sampled=texture2D(uBank3,uv);"
- "else if(vTexCoord.z<4.5)sampled=texture2D(uBank4,uv);"
- "else if(vTexCoord.z<5.5)sampled=texture2D(uBank5,uv);"
- "else if(vTexCoord.z<6.5)sampled=texture2D(uBank6,uv);"
- "else sampled=texture2D(uBank7,uv);"
- "\\n#else\\n"
- "else sampled=texture2D(uBank3,uv);"
- "\\n#endif\\n"
- "}"
-''')
-    replace('static GLuint g_vShader, g_fShader, g_shaderProgram;', '''static GLuint g_vShader, g_fShader, g_shaderProgram;
-static GLuint raceBankTextures[8],raceBankSelected;
-static unsigned raceBankCapacity;
-static unsigned raceBankCount,raceBankWorld,raceBankAllowed;
-static GLint raceBankUniform=-1;
-''')
-    replace('glShaderSource(g_fShader, 1, &fShaderSrc, &fShaderLen);', '''GLint units=0;
-        glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
-#ifdef GLES2
-        raceBankCapacity=units>=12?8:4;
-#else
-        raceBankCapacity=4;
-#endif
-        if(raceBankCapacity==8){
-            const GLchar prefix[]="#define NFS_BANK_EIGHT 1\\n";
-            const GLchar *shaderParts[]={prefix,fShaderSrc};
-            const GLint shaderLengths[]={sizeof(prefix)-1,fShaderLen};
-            glShaderSource(g_fShader,2,shaderParts,shaderLengths);
-        }else glShaderSource(g_fShader,1,&fShaderSrc,&fShaderLen);''')
-    anchor='\tglUniform1i(glGetUniformLocation(g_shaderProgram, "uTextureSampler"), 0);'
-    replace(anchor,anchor+'''
-        raceBankCount=0;raceBankWorld=0;raceBankSelected=0;raceBankAllowed=0;
-        raceBankUniform=glGetUniformLocation(g_shaderProgram,"uBankActive");
-        raceBankAllowed=units>=8 && raceBankUniform>=0;
-        const char *bankNames[]={"uBank0","uBank1","uBank2","uBank3","uBank4","uBank5","uBank6","uBank7"};
-        for(unsigned i=0;i<raceBankCapacity;++i)glUniform1i(glGetUniformLocation(g_shaderProgram,bankNames[i]),i+4);
-''')
-    anchor='nfs_horizon_atlas_before();'
-    replace(anchor,'''if(raceBankCount){
-    for(unsigned i=0;i<raceBankCount;++i){
-        glActiveTexture(GL_TEXTURE0+i+4);
-        glBindTexture(GL_TEXTURE_2D,raceBankTextures[i]);
-    }
-    glActiveTexture(GL_TEXTURE0);
-    glUniform1f(raceBankUniform,1.0f);
-}else nfs_horizon_atlas_before();''')
-    anchor=' nfs_horizon_atlas_after();'
-    replace(anchor,''' if(raceBankCount){glUniform1f(raceBankUniform,0.0f);raceBankCount=0;}
- else nfs_horizon_atlas_after();''')
-    anchor='    if(world)raceWorldDrawSeen=1;'
-    replace(anchor,anchor+'''
-    if(raceBankAllowed && raceBankWorld!=(unsigned)world){
-        drawTriangles();raceBankWorld=(unsigned)world;raceBankSelected=0;
-    }
-''')
-    anchor='    raceWorldDrawSeen=0;\n    nfs_adaptive_race_release_target();'
-    replace(anchor,'''    if(raceBankCount)drawTriangles();
-    raceBankWorld=0;raceBankSelected=0;
-'''+anchor)
-    anchor='\tconst GrVertex *grVertices[3] = {a, b, c};'
-    replace(anchor,'''    int textureSlot=-1;
-    if(raceBankAllowed && raceBankWorld && raceBankSelected && g_textureEnabled && !hdDigit){
-        if(g_trianglesCount && !raceBankCount)drawTriangles();
-        unsigned i=0;
-        while(i<raceBankCount && raceBankTextures[i]!=raceBankSelected)++i;
-        if(i==raceBankCapacity){drawTriangles();i=0;}
-        if(i==raceBankCount)raceBankTextures[raceBankCount++]=raceBankSelected;
-        textureSlot=(int)i;
-    }else if(raceBankCount)drawTriangles();
-'''+anchor)
-    replace('g_textureCoord[g_trianglesCount].vertex[i].r = (float)hdDigit;','g_textureCoord[g_trianglesCount].vertex[i].r = (float)(textureSlot>=0?textureSlot:hdDigit);')
-    mark_begin = '/* NFS_HD_MARK_BEGIN:selected */'
-    mark_end = '/* NFS_HD_MARK_END:selected */'
-    for marker in (mark_begin, mark_end):
-        if text.count(marker) != 1:
-            raise ValueError("Unexpected mark-selection hook")
-    mark_start = text.index(mark_begin) + len(mark_begin)
-    mark_stop = text.index(mark_end, mark_start)
-    mark = text[mark_start:mark_stop]
-    call = 'nfs_native_mark_gpu_selected(startAddress,ti->id,ti->size,nfs_mark_encoding,ti->hdDigits);'
-    if mark.count(call) != 1:
-        raise ValueError("Unexpected mark-selection call")
-    mark_probe = mark.replace(call, 'const int markBinding = nfs_native_mark_gpu_find(startAddress,ti->id,ti->size,nfs_mark_encoding,ti->hdDigits);')
-    replace(mark, '\n nfs_native_mark_gpu_select_binding(markBinding);\n')
-    anchor='TextureInfo *ti = &g_textures[startAddress >> 2];\n\tdrawTriangles();\n\tglBindTexture(GL_TEXTURE_2D, ti->id);'
-    replace(anchor,'''TextureInfo *ti = &g_textures[startAddress >> 2];''' + mark_probe + '''
-    GLuint selected=0;
-    if(markBinding<0 && raceBankAllowed && raceBankWorld && g_textureEnabled && ti->id && !ti->hdDigits &&
-       info->format!=GR_TEXFMT_P_8 && ti->fmt!=GR_TEXFMT_P_8){
-        int tile=-1;
-        if(nfs_horizon_choose(nfs_horizon_gpu_receipts,(uintptr_t)g_glCtx,nfs_horizon_gpu_generation,ti->id,&tile)<0)
-            selected=ti->id;
-    }
-    if(!raceBankCount || !selected)drawTriangles();
-    raceBankSelected=selected;
-    glBindTexture(GL_TEXTURE_2D,ti->id);''')
-    # Invalidate eligibility before any upload can change the selected texture.
-    anchor = "/* NFS_HD_MARK_BEGIN:download */"
-    replace(anchor, "raceBankSelected=0;\n" + anchor)
-    # A line draw can have a different shader interpretation of the packed vertices.
-    anchor = "REALIGN STDCALL void native_grDrawLine(const GrVertex *a, const GrVertex *b)\n{"
-    replace(anchor, anchor + "\n    if(raceBankCount)drawTriangles();")
-    anchor = "    if(presented)nfs_frame_presented_with_content(sdlWin,swapCallNs,content);"
-    replace(anchor, anchor + "\n    raceBankWorld=0;raceBankSelected=0;")
-    return text
+    shader_start = text.index("const char g_fShaderSrc[]")
+    shader_end = text.index("const char g_vShaderDispSrc[]", shader_start)
+    original_shader = text[shader_start:shader_end]
+    alternate = replace_once(original_shader, "g_fShaderSrc[]", "exp_batch_fShaderSrc[]")
+    sampler = '"uniform sampler2D uTextureSampler;"'
+    alternate = replace_once(alternate, sampler, sampler + '\n'
+        '"uniform sampler2D uBatch1;uniform sampler2D uBatch2;uniform sampler2D uBatch3;"')
+    alternate = replace_once(alternate, SHADER_SAMPLE, BATCH_SAMPLE)
+    text = text[:shader_end] + alternate + text[shader_end:]
+
+    load = "static inline BOOL loadShaders()"
+    text = replace_once(text, load,
+        "static unsigned exp_batch_enabled, exp_selected;\nstatic void exp_retire_batch_state(void);\n" + load)
+    text = replace_once(text, ORIGINAL_LINK, BATCH_LINK)
+    uniform = '\t\tglUniform1i(glGetUniformLocation(g_shaderProgram, "uTextureSampler"), 0);'
+    text = replace_once(text, uniform, uniform + """
+        if (exp_batch_enabled) {
+            glUniform1i(glGetUniformLocation(g_shaderProgram, "uBatch1"), 4);
+            glUniform1i(glGetUniformLocation(g_shaderProgram, "uBatch2"), 5);
+            glUniform1i(glGetUniformLocation(g_shaderProgram, "uBatch3"), 6);
+        }""")
+    destroy = "static void destroyContext()\n{"
+    text = replace_once(text, destroy, destroy + "\n    exp_retire_batch_state();")
+    draw = "static inline void drawTriangles()\n{"
+    runtime = Path(__file__).with_name("race_texture_batching_runtime.inc").read_text(encoding="utf-8")
+    text = replace_once(text, draw, runtime + "\n" + draw + "\n    exp_batch_flush();")
+
+    # Uploads and presentation can replace texture unit zero behind TexSource.
+    for operation in ("static void uploadTexture(TextureInfo *ti)",
+                      "static BOOL presentFrontSurface(void)"):
+        entry = operation + "\n{"
+        text = replace_once(text, entry, entry + "\n    exp_selected = 0;")
+
+    # Every other native call is a conservative barrier for deferred geometry.
+    start = text.index("REALIGN STDCALL void native_grAlphaBlendFunction(")
+    pattern = re.compile(r"^REALIGN STDCALL [^\n]+? (native_\w+)\([^\n]*\)\s*\{", re.M)
+    def fence(match):
+        if match[1] in {"native_grDrawTriangle", "native_grTexSource"}:
+            return match[0]
+        return match[0] + "\n    exp_batch_flush();"
+    fenced, count = pattern.subn(fence, text[start:])
+    if count != 44:
+        raise ValueError(f"Unexpected native Glide entry point count: {count}")
+    text = text[:start] + fenced
+
+    source = "TextureInfo *ti = &g_textures[startAddress >> 2];\n\tdrawTriangles();\n\tglBindTexture(GL_TEXTURE_2D, ti->id);"
+    text = replace_once(text, source, """TextureInfo *ti = &g_textures[startAddress >> 2];
+    if (info->format == GR_TEXFMT_P_8 || !exp_batch_capture()) drawTriangles();
+    exp_selected = info->format == ti->fmt ? ti->id : 0;
+    exp_selected_format = ti->fmt;
+    glBindTexture(GL_TEXTURE_2D, ti->id);""")
+
+    mark = ("nfs_native_mark_gpu_selected(startAddress,ti->id,ti->size,"
+            "nfs_mark_encoding,ti->hdDigits);")
+    return replace_once(text, mark, """
+    const int mark_binding = nfs_native_mark_gpu_find(
+        startAddress, ti->id, ti->size, nfs_mark_encoding, ti->hdDigits);
+    exp_selected_mark = mark_binding >= 0;
+    nfs_native_mark_gpu_select_binding(mark_binding);""")
