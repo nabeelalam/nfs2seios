@@ -84,3 +84,30 @@ def batch_complete_helpers(text, unit):
     return text[:start] + changed + text[end:], [{"method": method,
         "maximumCopiesPerScope": copies, "inputSha256": before_hash,
         "outputSha256": after_hash}]
+
+def batch_bounded_geometry_iteration(text):
+    """Merge the checked leases in one authenticated 448270 iteration."""
+    entry = "Fn(void) Game::_sub_448270()\n{"
+    if text.count(entry) != 1:
+        raise ValueError("Expected one bounded geometry method")
+    start = text.index(entry)
+    end = closing(text, text.index("{", start), "{", "}") + 2
+    original = text[start:end]
+    digest = lambda value: hashlib.sha256(value.encode("utf-8")).hexdigest()
+    if digest(original) != "5704a9a2d34f6e80e1c9b343d2607b7ab305d2f2f5321ca456a9fb91261796b0":
+        raise ValueError("Bounded geometry source differs from reviewed input")
+
+    head, loop = original.split("loc_448290:\n")
+    common, tail = loop.split("loc_448315:\n")
+    epilogue, branches = tail.split("loc_448322:\n")
+    # The backedge leaves the lease scope. Move the former fallthrough to the
+    # epilogue outside the scope and keep every old cancellation checkpoint.
+    inside = common.removeprefix(BEGIN) + "\tgoto loc_448315;\n"
+    inside += "loc_448322:\n" + branches.removesuffix("}\n")
+    inside = inside.replace(BEGIN, "\tnfs::check_worker_stop();\n").replace(END, "")
+    inside = inside.replace("guest_store<", "guest_transaction.store<")
+    candidate = head + "loc_448290:\n" + BEGIN + inside + END
+    candidate += "loc_448315:\n" + epilogue + "}\n"
+    if digest(candidate) != "dfd2b9b9e75600502a8b83a1edd22afbf1f4da5a3847197cebdcef40f70f4d48":
+        raise ValueError("Bounded geometry output differs from validated candidate")
+    return text[:start] + candidate + text[end:]

@@ -51,7 +51,7 @@ from opponent_caption_hooks import add_opponent_caption_hooks
 from opponent_scene_hooks import add_opponent_scene_hooks
 from opponent_preview_hooks import add_opponent_preview_hooks
 from batch_rep_words import batch_rep_words
-from batch_complete_helpers import batch_complete_helpers
+from batch_complete_helpers import batch_bounded_geometry_iteration, batch_complete_helpers
 
 
 def rewrite_casts(text, functions):
@@ -428,6 +428,8 @@ def prepare_full(bounded_rep_words=False, output_dir=None, checked_copy_bundle=F
         text=add_child_exit_hooks(text,path.name)
         text=add_child_return_hooks(text,path.name)
         text=add_options_bitmap_prelude_hooks(text,path.name)
+        if checked_copy_bundle and path.name == "Methods_05.cpp":
+            text = batch_bounded_geometry_iteration(text)
         path.write_text(text)
     validate_game_helper_includes(dest, generated_files)
     if (bounded_rep_words or checked_copy_bundle) and rep_word_loops != 12:
