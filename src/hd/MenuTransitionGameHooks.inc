@@ -292,7 +292,7 @@ struct DrawScope{
     if(trace)nfs::log_opponents_visit(result?nfs::OpponentsVisit::PreviewCommitted:nfs::OpponentsVisit::PreviewCommitDeclined);
     return result;
    });
-   if(p&&receipt==nfs::OwnedRendererAcceptance::Consumed&&((p->kind>=5&&p->kind<=7)||p->kind==11)&&unchanged(*p)){
+   if(p&&receipt==nfs::OwnedRendererAcceptance::Consumed&&((p->kind>=5&&p->kind<=7)||p->kind==11||(p->kind==2&&p->origin))&&unchanged(*p)){
     state().lastDraw=p;
     state().lastDrawSerial=id;
    }

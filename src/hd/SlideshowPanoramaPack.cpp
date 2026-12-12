@@ -14,8 +14,10 @@ uint64_t u64(const unsigned char*p){return uint64_t(u32(p))|(uint64_t(u32(p+4))<
 bool loadPack(std::istream&s,Registry&registry) noexcept {
  try {
   unsigned char header[32];
-  if(!read(s,header,sizeof header)||std::memcmp(header,"NFSSPAN\0",8)||u32(header+8)!=1||
+  if(!read(s,header,sizeof header)||std::memcmp(header,"NFSSPAN\0",8)||
      !u32(header+12)||u32(header+12)>Registry::MaximumEntries||u32(header+16)!=216||u32(header+20))return false;
+  const uint32_t version=u32(header+8);
+  if(version!=1 && version!=2)return false;
   const uint64_t total=u64(header+24);if(!total||total>Registry::MaximumCompressedBytes)return false;
   const size_t count=u32(header+12);std::vector<Entry>entries(count);std::vector<size_t>lengths(count);uint64_t sum=0;
   for(size_t i=0;i<count;++i){
@@ -23,7 +25,10 @@ bool loadPack(std::istream&s,Registry&registry) noexcept {
    auto&e=entries[i];Digest*digests[]={&e.key.archiveSha,&e.key.entrySha,&e.key.centerRgbaSha,&e.key.footerRgbaSha,&e.sideSha,&e.composedSha};
    for(size_t k=0;k<6;++k)std::memcpy(digests[k]->data(),record+k*32,32);
    e.width=u32(record+192);e.height=u32(record+196);e.centerWidth=u32(record+200);
-   if(u32(record+204)!=1)return false;
+   const auto encoding=static_cast<SideEncoding>(u32(record+204));
+   if(encoding!=SideEncoding::RawRgba &&
+      (version!=2 || encoding!=SideEncoding::FilteredRgb))return false;
+   e.encoding=encoding;
    e.reviewed=true;
    const uint64_t bytes=u64(record+208);
    if(!bytes||bytes>Registry::MaximumCompressedEntryBytes||bytes>total-sum)return false;

@@ -51,7 +51,7 @@ def opaque(raw):
     return all(value == 255 for value in raw[3::4])
 
 
-def build(manifest_path, output):
+def build(manifest_path, output, *, filtered_rgb=False):
     manifest_path = Path(manifest_path).resolve()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     rows = manifest["images"]
@@ -91,26 +91,38 @@ def build(manifest_path, output):
             if name in row and digest(row[name]) != actual:
                 raise ValueError("Supplied pixel digest does not match raw bytes")
         chunk = zlib.compress(sides, 9)
+        encoding = 1
+        if filtered_rgb:
+            from PIL import Image
+            from slideshow_image_pack import filtered_payload
+
+            strips = Image.frombytes("RGBA", ((width - center_width) // 2, height * 2), sides)
+            candidate = filtered_payload(strips.convert("RGB"))
+            if len(candidate) < len(chunk):
+                chunk = candidate
+                encoding = 2
         total += len(chunk)
         if not 0 < len(chunk) <= MAX_CHUNK or total > MAX_PAYLOAD:
             raise ValueError("Compressed side payload exceeds resource budget")
-        decoder = zlib.decompressobj()
-        check = decoder.decompress(chunk, len(sides) + 1)
-        if check != sides or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-            raise ValueError("Exact lossless side round trip failed")
+        if encoding == 1:
+            decoder = zlib.decompressobj()
+            check = decoder.decompress(chunk, len(sides) + 1)
+            if check != sides or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+                raise ValueError("Exact lossless side round trip failed")
         records.append(b"".join(key) + side_sha + composed_sha +
-                       TAIL.pack(width, height, center_width, 1, len(chunk)))
+                       TAIL.pack(width, height, center_width, encoding, len(chunk)))
         chunks.append(chunk)
         # Stable relative labels only; no filesystem path or private prompt leaks.
         receipt_rows.append({"label": "photo-%03d" % ordinal, "width": width, "height": height,
                              "centerWidth": center_width, "compressedBytes": len(chunk),
                              "centerRgbaSha256": key[2].hex(), "sideRgbaSha256": side_sha.hex(),
                              "composedRgbaSha256": composed_sha.hex(), "reviewed": True})
-    data = HEADER.pack(MAGIC, 1, len(records), RECORD_BYTES, 0, total) + b"".join(records) + b"".join(chunks)
-    receipt = {"version": 1, "images": len(records), "recordBytes": RECORD_BYTES,
+    version = 2 if filtered_rgb else 1
+    data = HEADER.pack(MAGIC, version, len(records), RECORD_BYTES, 0, total) + b"".join(records) + b"".join(chunks)
+    receipt = {"version": version, "images": len(records), "recordBytes": RECORD_BYTES,
                "fileBytes": len(data), "compressedSideBytes": total,
                "packSha256": hashlib.sha256(data).hexdigest(), "centerPixelsStored": False,
-               "losslessVerified": True, "appIntegrated": False, "imagesMetadata": receipt_rows}
+               "losslessVerified": not filtered_rgb, "appIntegrated": False, "imagesMetadata": receipt_rows}
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     (output / "slideshow-panorama.ownedz").write_bytes(data)
@@ -122,5 +134,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest")
     parser.add_argument("output")
+    parser.add_argument("--filtered-rgb", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(build(args.manifest, args.output)))
+    print(json.dumps(build(args.manifest, args.output, filtered_rgb=args.filtered_rgb)))

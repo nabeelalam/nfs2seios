@@ -21,7 +21,7 @@ int main(int argc,char**argv){
  Registry r;assert(load(pack,r));auto live=r.acquire(e.key,4,3,center);assert(live&&live->rgba()==full);
  for(size_t k=0;k<pack.size();++k){auto bad=pack;bad.resize(k);assert(!load(bad,r)&&live->current());}
  for(unsigned f=0;f<12;++f){auto bad=pack;switch(f){
- case 0:bad[0]^=1;break;case 1:set(bad,8,2,4);break;case 2:set(bad,12,0,4);break;case 3:set(bad,12,99,4);break;case 4:set(bad,16,215,4);break;case 5:set(bad,20,1,4);break;
+ case 0:bad[0]^=1;break;case 1:set(bad,8,3,4);break;case 2:set(bad,12,0,4);break;case 3:set(bad,12,99,4);break;case 4:set(bad,16,215,4);break;case 5:set(bad,20,1,4);break;
  case 6:set(bad,24,Registry::MaximumCompressedBytes+1,8);break;case 7:set(bad,240,Registry::MaximumCompressedEntryBytes+1,8);break;case 8:set(bad,236,0,4);break;case 9:set(bad,224,5,4);break;case 10:bad.push_back(0);break;case 11:set(bad,24,n+1,8);break;}
  assert(!load(bad,r)&&live->current());}
  auto duplicate=pack;duplicate.insert(duplicate.begin()+248,pack.begin()+32,pack.begin()+248);duplicate.insert(duplicate.end(),e.compressedSides.begin(),e.compressedSides.end());set(duplicate,12,2,4);set(duplicate,24,2*n,8);assert(!load(duplicate,r)&&live->current());
@@ -32,5 +32,21 @@ int main(int argc,char**argv){
  assert(!loadPack(argv[1],wrong,pack.size(),r)&&live->current());assert(!loadPack(argv[1],pin,pack.size()+1,r)&&live->current());assert(!loadPack(argv[1],Digest{},pack.size(),r)&&live->current());
  assert(loadPack(argv[1],pin,pack.size(),r)&&!live->current());assert(r.acquire(e.key,4,3,center));
  assert(!loadPack(std::string(argv[1])+".missing",r));
- std::cout<<"panorama pack: bounds, truncation, exact EOF, duplicate routing, lazy streams and file pins passed\n";
+ auto filtered=pack;filtered.resize(248);
+ std::vector<unsigned char>scanlines(6*4,255);
+ for(size_t row=0;row<6;++row)scanlines[row*4]=0;
+ uLongf filteredSize=compressBound(scanlines.size());
+ std::vector<unsigned char>compressed(filteredSize);
+ assert(compress2(compressed.data(),&filteredSize,scanlines.data(),scanlines.size(),9)==Z_OK);
+ compressed.resize(filteredSize);
+ set(filtered,8,2,4);set(filtered,24,filteredSize,8);
+ set(filtered,236,2,4);set(filtered,240,filteredSize,8);
+ filtered.insert(filtered.end(),compressed.begin(),compressed.end());
+ assert(load(filtered,r));
+ auto portrait=r.acquire(e.key,4,3,center);assert(portrait&&portrait->rgba()==full);
+ set(filtered,8,1,4);assert(!load(filtered,r)&&portrait->current());
+ set(filtered,8,2,4);filtered.back()^=1;
+ assert(load(filtered,r)&&!portrait->current());
+ assert(!r.acquire(e.key,4,3,center));
+  std::cout<<"panorama pack: bounds, truncation, exact EOF, duplicate routing, lazy streams and file pins passed\n";
 }

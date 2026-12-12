@@ -17,14 +17,16 @@ struct Key {
 // CPU artwork contract only. This is NOT source/native-pass/GPU authority.
 // The protected center has x=(width-centerWidth)/2, y=0, height=height;
 // it is copied at 1:1 from the separately accepted center supplied to acquire.
-// One exact zlib stream contains left strip row-major RGBA, then right strip
-// row-major RGBA. No center pixels are stored in the stream. All pixels opaque.
+// One zlib stream contains the left strip rows followed by the right strip rows.
+// Both encodings reconstruct opaque RGBA. The stream contains no center pixels.
+enum class SideEncoding : uint32_t { RawRgba=1, FilteredRgb=2 };
 struct Entry {
     Key key;
     uint32_t width=0,height=0,centerWidth=0;
     Digest sideSha{},composedSha{};
     bool reviewed=false;
     std::vector<unsigned char> compressedSides;
+    SideEncoding encoding=SideEncoding::RawRgba;
 };
 struct Lifetime {std::atomic<bool>alive{true};};
 class Registry;

@@ -5,7 +5,7 @@ one independent rounded card and soft shadow.
 # SPDX-License-Identifier: MIT
 import argparse,hashlib,json,struct,zlib
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from assemble_hd_artwork import decode_qfs,inspect_fsh
 ROOT=Path(__file__).resolve().parent.parent
 LIMIT=32*1024*1024
@@ -24,8 +24,18 @@ def render_card(master, size):
     # Only this blurred backing is cropped; the sharp art is contained whole.
     width, height = photo.size
     scenery = photo.crop((width // 5, height // 5, width * 4 // 5, height * 4 // 5))
-    face = ImageOps.fit(scenery.convert('RGB'), photo_size, Image.Resampling.LANCZOS)
-    face = face.filter(ImageFilter.GaussianBlur(30))
+    # Resize and blur with premultiplied alpha so pixels outside the photo
+    # contribute no color. Fill areas beyond the blur with its visible mean.
+    premultiplied = ImageOps.fit(scenery.convert('RGBa'), photo_size, Image.Resampling.LANCZOS)
+    backing = premultiplied.filter(ImageFilter.GaussianBlur(30)).convert('RGBA')
+    alpha = backing.getchannel('A')
+    visible = alpha.point(lambda value: 255 if value >= 128 else 0)
+    if visible.getbbox() is None:
+        visible = alpha.point(lambda value: 255 if value else 0)
+    need(visible.getbbox() is not None, 'Track preview has no visible backing pixels')
+    tone = tuple(round(value) for value in ImageStat.Stat(backing.convert('RGB'), visible).mean)
+    face = Image.new('RGB', photo_size, tone)
+    face.paste(backing, (0, 0), alpha)
     # Feather inward so hidden RGB outside the source silhouette never leaks.
     alpha = fitted.getchannel('A')
     feather = alpha.filter(ImageFilter.GaussianBlur(8))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "SlideshowPanoramaProvider.h"
 #include "TextureDigest.h"
+#include "SlideshowPixels.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -27,7 +28,8 @@ bool opaque(const std::vector<unsigned char>&v){
     return true;
 }
 bool metadata(const Entry&e){
-    return e.reviewed&&nonzero(e.key.archiveSha)&&nonzero(e.key.entrySha)&&
+    return (e.encoding==SideEncoding::RawRgba || e.encoding==SideEncoding::FilteredRgb)&&
+        e.reviewed&&nonzero(e.key.archiveSha)&&nonzero(e.key.entrySha)&&
         nonzero(e.key.centerRgbaSha)&&nonzero(e.key.footerRgbaSha)&&
         nonzero(e.sideSha)&&nonzero(e.composedSha)&&e.width&&e.height&&e.centerWidth&&
         e.width<=Registry::MaximumDimension&&e.height<=Registry::MaximumDimension&&
@@ -37,6 +39,10 @@ bool metadata(const Entry&e){
         !e.compressedSides.empty()&&e.compressedSides.size()<=Registry::MaximumCompressedEntryBytes;
 }
 bool inflateSides(const Entry&e,std::vector<unsigned char>&out){
+    if(e.encoding==SideEncoding::FilteredRgb) {
+        const nfs_slideshow::PixelPin pin{(e.width-e.centerWidth)/2,e.height*2,e.sideSha,2};
+        return nfs_slideshow::inflatePinnedPixels(e.compressedSides.data(),e.compressedSides.size(),pin,out);
+    }
     const size_t expected=size_t(e.width-e.centerWidth)*e.height*4;
     // One spare byte detects streams expanding beyond the declared geometry.
     out.resize(expected+1);

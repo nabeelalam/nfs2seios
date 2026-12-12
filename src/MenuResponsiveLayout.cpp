@@ -252,3 +252,12 @@ extern "C" void nfs_menu_cached_publish(const NfsMenuResponsiveLayout*value,cons
  if(changed){cursorX=value->sourceCursorX+double(value->delta)*.5;cursorY=value->sourceCursorY;guestX=int32_t(value->sourceCursorX);guestY=int32_t(value->sourceCursorY);lastAppliedX=lastMenuX=guestX;lastAppliedY=lastMenuY=guestY;appliedCount=0;pointerDevice=lastSequence=0;advanceGeneration();}
  shown=*value;shownCached=*p;
 }
+
+// This predicate may keep the already displayed frame visible. It cannot
+// publish, capture, or translate input using the old widget snapshot.
+extern "C" int nfs_setup_display_owner_current(const NfsMenuCachedSnapshot *p){
+ std::lock_guard<std::mutex> lock(mutex);
+ return p && p->schema==NFS_MENU_CACHED_SCHEMA && p->formTag==NFS_MENU_CACHED_SETUP &&
+        cached.form==p->formTag && sourceForm==p->formTag && cached.descriptor==p->descriptor &&
+        p->producerEpoch && cached.producer==p->producerEpoch && p->game && cached.game==p->game;
+}

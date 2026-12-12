@@ -9,7 +9,7 @@ static int nfs_mtw_tail_source(uint64_t*epoch,float*x,float*y){
  if(!nfs_menu_cached_current(&nfs_mtw.cached,epoch,x,y))return 0;nfs_mtw.ownerEpoch=*epoch;return 1;
 }
 static void nfs_mt_wide_nonpaint(void){
- if(nfs_mtw.phase==2&&nfs_mtw_current()&&nfs_menu_transition_source_life_current(nfs_mtw.sourceGame,nfs_mtw.sourceLife)&&((nfs_mtw_full_form()&&nfs_mtw.producerEpoch&&nfs_mtw.descriptor)||nfs_mtw.kind==1||nfs_mtw.kind==3||(nfs_mtw.kind>=4&&nfs_mtw.kind<=7)||nfs_mtw.kind==11))return;
+ if(nfs_mtw.phase==2&&nfs_mtw_current()&&nfs_menu_transition_source_life_current(nfs_mtw.sourceGame,nfs_mtw.sourceLife)&&((nfs_mtw_full_form()&&nfs_mtw.producerEpoch&&nfs_mtw.descriptor)||nfs_mtw.kind==1||nfs_mtw.kind==3||nfs_mtw.kind==2||(nfs_mtw.kind>=4&&nfs_mtw.kind<=7)||nfs_mtw.kind==11))return;
  nfs_mt_wide_cancel();
 }
 static int nfs_mt_wide_defer_triangle(void){
@@ -98,7 +98,7 @@ static NFS_MTW_NOINLINE void nfs_mtw_tail_replay(unsigned count){
 
 /* The inactive race path never enters the large bounded replay stack frame. */
 static void nfs_mt_wide_tail(unsigned count){
- if(nfs_mtw.phase==2&&((nfs_mtw.kind>=5&&nfs_mtw.kind<=7)||nfs_mtw.kind==11)){nfs_mtw_branding_batch(count);return;}
+ if(nfs_mtw.phase==2&&(nfs_mtw.kind==2||(nfs_mtw.kind>=5&&nfs_mtw.kind<=7)||nfs_mtw.kind==11)){nfs_mtw_branding_batch(count);return;}
  if(nfs_mtw.phase!=2||nfs_mtw.kind<8||nfs_mtw.kind>10){if(!nfs_mt.active)nfs_mt_wide_other();return;}
  nfs_mtw_tail_replay(count);
 }

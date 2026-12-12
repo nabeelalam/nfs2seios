@@ -154,18 +154,30 @@ static void nfs_mtw_begin_trace(const NfsMenuTransitionView*v,unsigned reason,in
  *4aspect,5artsource,6staging,7preview,8caption,9layers. */
 static void nfs_mt_wide_begin(const NfsMenuTransitionView*v,const NfsNativeLogoTargetProof*t){
  NfsBgSaved saved;NfsBackgroundSceneStage guard=nfs_mtw_guard();GLfloat clear[4];NfsWideMenuLayers l={0};NfsBackgroundSceneStage drawStage;NfsMenuMapSource underlay;unsigned hasUnderlay=0,blackSidebar=0;int w=0,h=0,ok=0;unsigned decline=6;NfsMtwStaticKey staticKey;int staticEligible=0,staticHit=0;
- nfs_mt_wide_cancel();if(!v||v->kind!=8)nfs_mtw_static_invalidate();if(!v||!t||(v->kind!=1&&v->kind!=3&&(v->kind<4||v->kind>11))||!nfs_menu_transition_source_life_current(v->sourceGame,v->sourceLife)||!nfs_mtw_current()||!nfs_mt_current()||!nfs_mt.active||nfs_mt.serial!=v->serial||nfs_mt.sourceKind!=v->kind||nfs_mt.slot!=v->slot||nfs_mt.drawKind!=v->drawKind||memcmp(t,&nfs_mt.target,sizeof *t)||!nfs_bg_ready(&nfs_bg_compositor)||!sdlWin||!SDL_GetWindowSizeInPixels(sdlWin,&w,&h)||w<=0||h<=0||!nfs_mtw_dimensions((unsigned)w,(unsigned)h)){nfs_mtw_begin_trace(v,1,w,h);return;}
+ nfs_mt_wide_cancel();if(!v||v->kind!=8)nfs_mtw_static_invalidate();if(!v||!t||(v->kind<1||v->kind>11)||!nfs_menu_transition_source_life_current(v->sourceGame,v->sourceLife)||!nfs_mtw_current()||!nfs_mt_current()||!nfs_mt.active||nfs_mt.serial!=v->serial||nfs_mt.sourceKind!=v->kind||nfs_mt.slot!=v->slot||nfs_mt.drawKind!=v->drawKind||memcmp(t,&nfs_mt.target,sizeof *t)||!nfs_bg_ready(&nfs_bg_compositor)||!sdlWin||!SDL_GetWindowSizeInPixels(sdlWin,&w,&h)||w<=0||h<=0||!nfs_mtw_dimensions((unsigned)w,(unsigned)h)){nfs_mtw_begin_trace(v,1,w,h);return;}
  nfs_mt.drawableWidth=w;
  nfs_mt.drawableHeight=h;
  const int initialFull=v->kind>=8&&v->kind<=10;const int typedSidebar=(v->kind>=5&&v->kind<=7)||v->kind==11;
  if(v->kind==11&&(v->slot||v->drawKind!=2||v->originX||v->originY||v->stepX!=32||!nfs_mt_player_valid(&v->playerInitial))){nfs_mtw_begin_trace(v,2,w,h);return;}
  if(initialFull&&(v->slot!=1||v->drawKind!=2||v->originX||v->originY||v->stepX!=32)){nfs_mtw_begin_trace(v,2,w,h);return;}
  if(initialFull&&nfs_mt.nativeDestRgb==GL_ONE){nfs_mtw_begin_trace(v,3,w,h);return;}
- if(v->kind==4||typedSidebar){NfsMenuSourcePaintKey key=nfs_mtw_key(t);const NfsMenuMapSource*m=nfs_menu_map_source_acquire_destination(&nfs_mtw_maps,&key,v->sourceGame,v->sourceLife,v->sourceArchive,v->sourceCatalog);
+ const int launchOverlay=v->kind==2;
+ if(v->kind==4||typedSidebar||launchOverlay){NfsMenuSourcePaintKey key=nfs_mtw_key(t);const NfsMenuMapSource*m=nfs_menu_map_source_acquire_destination(&nfs_mtw_maps,&key,v->sourceGame,v->sourceLife,v->sourceArchive,v->sourceCatalog);
   /* A sidebar contains no map pixels: its placeholder mapRole is not
      authority for the already witnessed destination. Keep the producer
      receipt's own authenticated map role and reject ambiguous ownership. */
-  if(m&&m->sourceKind==(typedSidebar&&!v->locationInfoReturn&&!v->playerShowcaseReturn?3u:1u)){underlay=*m;hasUnderlay=1;}
+  if(launchOverlay){
+   if(v->slot!=0||v->drawKind!=2||v->originX||v->originY||v->phase!=-1){
+    nfs_mtw_begin_trace(v,11,w,h);return;
+   }
+   if(m&&m->sourceKind==3&&v->stepX==32&&m->drawKind==1&&!m->originX&&!m->originY&&
+      m->stepX==32&&m->phase>=0&&m->sourceSerial!=UINT64_MAX&&m->sourceSerial+1==v->serial&&m->mapRole==v->mapRole){
+    underlay=*m;hasUnderlay=1;
+   }else if(!m&&nfs_logo_black_clear.valid&&nfs_logo_black_clear.context==nfs_mtw.generation&&
+      nfs_logo_black_clear.epoch==nfs_logo_provenance.clearEvent&&nfs_logo_black_clear.fbo==t->framebuffer){
+    blackSidebar=1;
+   }else{nfs_mtw_begin_trace(v,11,w,h);return;}
+  }else if(m&&m->sourceKind==(typedSidebar&&!v->locationInfoReturn&&!v->playerShowcaseReturn?3u:1u)){underlay=*m;hasUnderlay=1;}
   else if(!typedSidebar&&nfs_logo_black_clear.valid&&nfs_logo_black_clear.context==nfs_mtw.generation&&nfs_logo_black_clear.epoch==nfs_logo_provenance.clearEvent&&nfs_logo_black_clear.fbo==t->framebuffer)blackSidebar=1;
   else{nfs_mtw_map_trace(8,0,&key,v);nfs_mtw_begin_trace(v,11,w,h);return;}
  }
@@ -220,7 +232,7 @@ static GLuint nfs_mt_wide_present(GLuint frontFbo,GLuint frontTexture,int w,int 
  uint64_t epoch=0;float x=0,y=0;
  if(nfs_mtw.phase!=2){nfs_mt_wide_cancel();return 0;}
  if(!nfs_mtw_art_current()){nfs_mt_wide_cancel();return 0;}
- if(((nfs_mtw.kind>=5&&nfs_mtw.kind<=7)||nfs_mtw.kind==11)&&!nfs_mtw_branding_ready()){nfs_mt_wide_cancel();return 0;}
+ if(((nfs_mtw.kind==2&&nfs_mtw.underlayValid)||(nfs_mtw.kind>=5&&nfs_mtw.kind<=7)||nfs_mtw.kind==11)&&!nfs_mtw_branding_ready()){nfs_mt_wide_cancel();return 0;}
  if(nfs_mtw.kind>=8&&nfs_mtw.kind<=10&&(!nfs_mtw_tail_source(&epoch,&x,&y)||nfs_mtw.pendingTriangles||!nfs_mtw.tailTriangles||!nfs_mtw.cursorSeen)){nfs_mt_wide_cancel();return 0;}
  // Opponents may finish its current frame just before a drawable resize.
  // The fullscreen blit can scale that authenticated frame at the same aspect.
