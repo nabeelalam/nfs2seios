@@ -20,6 +20,25 @@ def sample(time, power=False, identity=1, fps=60):
 
 class SummaryTests(unittest.TestCase):
 
+    def test_race_cpu_uses_only_wholly_contained_unique_windows(self):
+        origin = 10_000_000_000
+        def row(time, world, identity, start=None, end=None, cpu=12):
+            row = dict(sample(time, identity=identity), interval_s=1, render_width=800,
+                       render_height=450, frame_limit=0, classified_presentations=60,
+                       race_world_presentations=60 if world else 0, game_cpu_ms_per_frame=cpu)
+            if start is not None:
+                row.update(game_cpu_sample_start_ns=origin + round(start * 1e9),
+                           game_cpu_sample_end_ns=origin + round(end * 1e9))
+            return row
+
+        rows = [row(1, False, 0), row(2, True, 1, .8, 1.8, 999),
+                row(3, True, 2, 1.4, 2.6), row(4, True, 2, 1.4, 2.6),
+                row(5, False, 0), row(6, True, 3, 3.7, 5.7, 999),
+                row(7, True, 4, 5.4, 6.8, 18)]
+        report = summary.summarize(fixture(rows, clock_origin_ns=origin))
+        cpu = report["race_world_interval_comparison"]["off"]["game_cpu_ms_per_frame_unique_windows"]
+        self.assertEqual(cpu, {"count": 2, "minimum": 12, "median": 15, "maximum": 18})
+
     def test_timestamped_cpu_requires_one_observed_settings_interval(self):
         origin = 123_000
         def row(time, power, identity, start, end):

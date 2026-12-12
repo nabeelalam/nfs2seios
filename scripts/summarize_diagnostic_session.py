@@ -26,6 +26,40 @@ def distribution(values):
             "median": statistics.median(values), "maximum": max(values)}
 
 
+def race_cpu_windows(samples, origin, sample_positions):
+    if origin is None:
+        return distribution([])
+    ranges = []
+    previous = None
+    settings_keys = ("render_width", "render_height", "frame_limit", "hd_timing_requested",
+                     "transform_trial_requested", "transform_trial_generation")
+    rounding_ns = 150_000  # Sample elapsed time and duration are rounded to 0.1 ms.
+    for row in samples:
+        end = origin + round(row["elapsed_s"] * 1e9)
+        begin = end - round(row["interval_s"] * 1e9)
+        adjacent = previous is not None and sample_positions[id(row)] == sample_positions[id(previous)] + 1
+        if adjacent and abs(begin - ranges[-1][1]) <= rounding_ns and all(
+                row.get(key) == previous.get(key) for key in settings_keys):
+            ranges[-1] = (ranges[-1][0], end)
+        else:
+            ranges.append((begin, end))
+        previous = row
+
+    seen = set()
+    values = []
+    for row in samples:
+        identity = row["game_cpu_sample_id"]
+        start, end = row.get("game_cpu_sample_start_ns"), row.get("game_cpu_sample_end_ns")
+        value = row.get("game_cpu_ms_per_frame")
+        row_end = origin + round(row["elapsed_s"] * 1e9)
+        if not identity or identity in seen or start is None or end > row_end + rounding_ns or not number(value):
+            continue
+        if any(left + rounding_ns <= start < end <= right - rounding_ns for left, right in ranges):
+            seen.add(identity)
+            values.append(value)
+    return distribution(values)
+
+
 def render_conditions(samples):
     return {
         "render_sizes": sorted({(r["render_width"], r["render_height"]) for r in samples
@@ -407,6 +441,7 @@ def summarize(data, *, desktop=False):
         for power, label in modes
     }
     result["race_world_interval_comparison"] = {}
+    sample_positions = {id(row): index for index, row in enumerate(rows)}
     for label, rows in race_intervals.items():
         seconds = sum(row["interval_s"] for row in rows)
         presentations = sum(int(row["classified_presentations"]) for row in rows)
@@ -426,6 +461,7 @@ def summarize(data, *, desktop=False):
             "overall_presentation_fps": presentations / seconds if seconds else None,
             "presentation_fps": distribution([
                 row["classified_presentations"] / row["interval_s"] for row in rows]),
+            "game_cpu_ms_per_frame_unique_windows": race_cpu_windows(rows, origin, sample_positions),
             "process_cpu_ms_per_presentation": metric_per_presentation(rows, "process_cpu_ms_interval"),
             "main_cpu_ms_per_presentation": metric_per_presentation(rows, "main_cpu_ms_interval"),
             "renderer_calls_per_presentation": metric_per_presentation(renderer_rows, "renderer_calls_interval"),
@@ -520,7 +556,7 @@ def compare_power_sessions(normal, low_power):
         return {
             "median_sample_fps": (pacing["presentation_fps"] if compare_race else mode["fps_observations"])["median"],
             "overall_presentation_fps": pacing.get("overall_presentation_fps"),
-            "median_game_cpu_ms": None if compare_race else mode["game_cpu_ms_per_frame_unique_windows"]["median"],
+            "median_game_cpu_ms": (pacing if compare_race else mode)["game_cpu_ms_per_frame_unique_windows"]["median"],
             "process_cpu_ms_per_presentation": pacing.get("process_cpu_ms_per_presentation"),
             "main_cpu_ms_per_presentation": pacing.get("main_cpu_ms_per_presentation"),
             "renderer_calls_per_presentation": pacing.get("renderer_calls_per_presentation"),
