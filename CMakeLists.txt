@@ -407,6 +407,8 @@ else()
     target_link_libraries(pointer_buffer_tests PRIVATE Threads::Threads)
     add_test(NAME original_buffered_mouse COMMAND pointer_buffer_tests)
     file(GLOB NFS_NATIVE_LINK_SOURCES "${CMAKE_SOURCE_DIR}/src/*.cpp")
+    # The frozen trace implementation is reserved for historical accessor probes.
+    list(REMOVE_ITEM NFS_NATIVE_LINK_SOURCES "${CMAKE_SOURCE_DIR}/src/GameTrace.cpp")
     list(REMOVE_ITEM NFS_NATIVE_LINK_SOURCES "${CMAKE_SOURCE_DIR}/src/CoreProbe.cpp")
     if(NOT NFS_TRANSFORM_TRIAL_DIR STREQUAL "")
       list(REMOVE_ITEM NFS_NATIVE_LINK_SOURCES "${CMAKE_SOURCE_DIR}/src/EngineMemory.cpp")
