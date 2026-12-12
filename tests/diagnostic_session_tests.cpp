@@ -129,6 +129,9 @@ int main(){
     CHECK(render.find("\"swap_call_total_ms\":13.0000")!=std::string::npos);
     CHECK(render.find("\"renderer_calls_interval\":160.0000")!=std::string::npos);
     CHECK(render.find("\"renderer_queue_ms_interval\":7.2500")!=std::string::npos);
+    CHECK(render.find("\"renderer_queue_max_ms\":null")!=std::string::npos);
+    sample.renderer_queue_max_ms=2.5;
+    CHECK(nfs::diagnostic_sample_json(sample).find("\"renderer_queue_max_ms\":2.5000")!=std::string::npos);
     CHECK(render.find("\"renderer_execution_ms_interval\":11.5000")!=std::string::npos);
     sample.hd_timing=1;CHECK(nfs::diagnostic_sample_json(sample).find("\"hd_timing_requested\":true")!=std::string::npos);
     sample.hd_timing=0;CHECK(nfs::diagnostic_sample_json(sample).find("\"hd_timing_requested\":false")!=std::string::npos);

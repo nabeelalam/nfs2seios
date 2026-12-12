@@ -58,7 +58,7 @@ MainScheduler sdl_main_thread_scheduler();
 MainScheduler apple_main_thread_scheduler();
 // Yield without putting the iOS main dispatch queue behind an SDL sleep.
 void wait_for_main_work(bool capped_frame_rate = false, bool backgrounded = false);
-struct RendererTiming {uint64_t calls=0,queue_ns=0,execution_ns=0,execution_max_ns=0;};
+struct RendererTiming {uint64_t calls=0,queue_ns=0,execution_ns=0,execution_max_ns=0,queue_max_ns=0;};
 void set_renderer_timing_capture(bool enabled);
 RendererTiming take_renderer_timing();
 template<class F> int32_t renderer_operation(F operation){

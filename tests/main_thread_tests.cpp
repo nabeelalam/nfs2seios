@@ -10,8 +10,33 @@ int main(){
     int value=0;
     CHECK(nfs::renderer_operation([&]{return ++value;})==1);
     const auto disabled=nfs::take_renderer_timing();
-    CHECK(disabled.calls==0 && disabled.queue_ns==0 && disabled.execution_ns==0 && disabled.execution_max_ns==0);
+    CHECK(disabled.calls==0 && disabled.queue_ns==0 && disabled.execution_ns==0 && disabled.execution_max_ns==0 && disabled.queue_max_ns==0);
     nfs::set_renderer_timing_capture(true);
+    // A blocked owner must be reflected in queue time, before the operation begins.
+    std::promise<void> owner_entered, release_owner;
+    struct OwnerGate {std::promise<void> &entered;std::future<void> release;} owner_gate{
+        owner_entered,release_owner.get_future()};
+    std::thread blocker([&]{
+        nfs::run_on_main([](void *context){
+            auto &gate=*static_cast<OwnerGate *>(context);
+            gate.entered.set_value();
+            gate.release.wait();
+        },&owner_gate);
+    });
+    owner_entered.get_future().wait();
+    std::promise<int> queued_value;
+    auto observed=queued_value.get_future();
+    std::thread waiter([&]{queued_value.set_value(nfs::renderer_operation([]{return 7;}));});
+    const bool queued_to_owner=owner.wait_queued(1);
+    const auto waited=observed.wait_for(std::chrono::milliseconds(20));
+    release_owner.set_value();
+    blocker.join();
+    waiter.join();
+    CHECK(queued_to_owner && waited==std::future_status::timeout && observed.get()==7);
+    const auto queued_timing=nfs::take_renderer_timing();
+    CHECK(queued_timing.calls==1 && queued_timing.queue_max_ns>=19000000);
+    CHECK(queued_timing.queue_max_ns==queued_timing.queue_ns);
+
     value=0;
     for(int i=0;i<100;++i)CHECK(nfs::renderer_operation([&]{if(std::this_thread::get_id()!=owner.owner_id())throw std::runtime_error("Wrong render owner");return ++value;})==i+1);
     CHECK(nfs::renderer_operation([]{return nfs::renderer_operation([]{return 42;});})==42);
@@ -106,7 +131,8 @@ int main(){
     const auto timing=nfs::take_renderer_timing();
     CHECK(timing.calls>=100 && timing.queue_ns>0 && timing.execution_ns>0);
     CHECK(timing.execution_max_ns>0 && timing.execution_max_ns<=timing.execution_ns);
+    CHECK(timing.queue_max_ns>0 && timing.queue_max_ns<=timing.queue_ns);
     const auto cleared=nfs::take_renderer_timing();
-    CHECK(cleared.calls==0 && cleared.queue_ns==0 && cleared.execution_ns==0 && cleared.execution_max_ns==0);
+    CHECK(cleared.calls==0 && cleared.queue_ns==0 && cleared.execution_ns==0 && cleared.execution_max_ns==0 && cleared.queue_max_ns==0);
     std::puts("PASS: render owner, synchronous results, nested calls, exception transport, borrowed storage cancellation, suspended/queued render deferral, live lifecycle dispatch, cancellation wake and wrong-thread rejection");
 }

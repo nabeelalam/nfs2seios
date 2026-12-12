@@ -92,6 +92,7 @@ def stable_interval_metrics(rows):
     queue = []
     execution = []
     execution_maxima = []
+    queue_maxima = []
     display_rates = []
     display_targets = []
     callback_total = late_callback_total = 0
@@ -172,6 +173,10 @@ def stable_interval_metrics(rows):
             max_execution = row.get("renderer_execution_max_ms")
             if number(total_execution) and number(max_execution, total_execution):
                 execution_maxima.append(max_execution)
+            total_queue = row.get("renderer_queue_ms_interval")
+            max_queue = row.get("renderer_queue_max_ms")
+            if number(total_queue) and number(max_queue, total_queue):
+                queue_maxima.append(max_queue)
     return {
         "sample_intervals": len(rows),
         **main_wait_metrics(rows),
@@ -199,6 +204,7 @@ def stable_interval_metrics(rows):
         "renderer_queue_ms_per_call": distribution(queue),
         "renderer_execution_ms_per_call": distribution(execution),
         "renderer_execution_max_ms": max(execution_maxima, default=None),
+        "renderer_queue_max_ms": max(queue_maxima, default=None),
     }
 
 
@@ -514,6 +520,7 @@ def compare_power_sessions(normal, low_power):
             "renderer_queue_ms_per_presentation": pacing.get("renderer_queue_ms_per_presentation"),
             "renderer_execution_ms_per_presentation": pacing.get("renderer_execution_ms_per_presentation"),
             "renderer_execution_max_ms": pacing["renderer_execution_max_ms"],
+            "renderer_queue_max_ms": pacing["renderer_queue_max_ms"],
             "median_display_callbacks_per_second": pacing["display_link_callbacks_per_second"]["median"],
             "median_display_target_ms": pacing["display_link_mean_target_ms"]["median"],
             "display_link_target_samples": pacing["display_link_target_samples"],
