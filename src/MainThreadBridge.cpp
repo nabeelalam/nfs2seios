@@ -83,7 +83,9 @@ void MainThreadBridge::drain_commands(const std::shared_ptr<Command> &target){
             std::lock_guard<std::mutex> lock(command_mutex);
             if(target->completed)return;
             if(commands.empty())throw std::logic_error("Renderer command missing from queue");
-            next=commands.front();commands.pop_front();next->executing=true;
+            next=std::move(commands.front());
+            commands.pop_front();
+            next->executing=true;
             operation=std::move(next->operation);
         }
         int32_t result=0;
