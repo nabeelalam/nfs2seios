@@ -21,3 +21,12 @@ int nfs_track_badge_art_acquire(uint32_t sourceIndex,NfsTrackBadgeArtView*);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+
+// The package loader authenticates the archive before parsing. Each installed
+// image still gets its digest from the final owned pixel bytes.
+namespace nfs_track_badge {
+int installDecoded(const NfsTrackBadgeArtInput* input);
+}
+#endif
