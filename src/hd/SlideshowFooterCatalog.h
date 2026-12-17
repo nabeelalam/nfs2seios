@@ -31,20 +31,31 @@ public:
         uint32_t width,uint32_t height,std::vector<unsigned char> rgba,
         const Digest&expectedSha) noexcept {
         try {
-            if(!width||!height||width>MaximumDimension||height>MaximumDimension||
-               uint64_t(width)*3!=uint64_t(height)*4)return {};
-            const uint64_t bytes=uint64_t(width)*height*4;
-            if(bytes>MaximumBytes||bytes!=rgba.size())return {};
-            // Validate the owned candidate, not an independently mutable input
-            // pointer. Transparent pixels must consequently have zero RGB.
-            for(size_t k=0;k<rgba.size();k+=4)
-                if(rgba[k]>rgba[k+3]||rgba[k+1]>rgba[k+3]||rgba[k+2]>rgba[k+3])return {};
+            if(!validPixels(width,height,rgba))return {};
             Digest actual{};
             if(!nfs_texture_sha256(rgba.data(),rgba.size(),actual.data())||actual!=expectedSha)return {};
             return std::shared_ptr<const FooterImage>(
                 new FooterImage(width,height,std::move(rgba),actual));
         }catch(...){return {};}
     }
+    static std::shared_ptr<const FooterImage> decode(
+        uint32_t width,uint32_t height,const unsigned char* compressed,
+        size_t bytes,const Digest&expectedSha) noexcept;
+
+private:
+    static bool validPixels(uint32_t width,uint32_t height,
+                            const std::vector<unsigned char>& rgba) noexcept {
+        if(!width||!height||width>MaximumDimension||height>MaximumDimension||
+           uint64_t(width)*3!=uint64_t(height)*4)return false;
+        const uint64_t bytes=uint64_t(width)*height*4;
+        if(bytes>MaximumBytes||bytes!=rgba.size())return false;
+        // Validate the owned candidate, not an independently mutable input
+        // pointer. Transparent pixels must consequently have zero RGB.
+        for(size_t k=0;k<rgba.size();k+=4)
+            if(rgba[k]>rgba[k+3]||rgba[k+1]>rgba[k+3]||rgba[k+2]>rgba[k+3])return false;
+        return true;
+    }
+public:
     uint32_t width()const noexcept{return width_;}
     uint32_t height()const noexcept{return height_;}
     const std::vector<unsigned char>&rgba()const noexcept{return rgba_;}

@@ -29,14 +29,13 @@ inline std::shared_ptr<const Catalog> loadManifestResource(
         if(std::memcmp(header,expected,16))return {};
         std::vector<ImagePtr> images;images.reserve(count);
         for(size_t k=0;k<count;++k){
-            const auto&p=pins[k];std::vector<unsigned char> compressed(p.bytes),rgba;
+            const auto&p=pins[k];std::vector<unsigned char> compressed(p.bytes);
             if(!stream.read(reinterpret_cast<char*>(compressed.data()),p.bytes))return {};
             Digest actual{};
             if(!nfs_texture_sha256(compressed.data(),compressed.size(),actual.data())||
                actual!=p.compressedSha)return {};
-            const nfs_slideshow::PixelPin pixelPin{p.width,p.height,p.rgbaSha};
-            if(!nfs_slideshow::inflatePixels(compressed.data(),compressed.size(),pixelPin,rgba))return {};
-            auto image=FooterImage::create(p.width,p.height,std::move(rgba),p.rgbaSha);
+            auto image=FooterImage::decode(p.width,p.height,compressed.data(),
+                                           compressed.size(),p.rgbaSha);
             if(!image)return {};images.push_back(std::move(image));
         }
         return Catalog::create(images,bindings,byteBudget);

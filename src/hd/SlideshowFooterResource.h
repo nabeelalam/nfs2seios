@@ -5,6 +5,20 @@
 #include <fstream>
 
 namespace nfs_slideshow_footer {
+inline std::shared_ptr<const FooterImage> FooterImage::decode(
+    uint32_t width,uint32_t height,const unsigned char* compressed,
+    size_t bytes,const Digest&expectedSha) noexcept {
+    try {
+        std::vector<unsigned char> rgba;
+        const nfs_slideshow::PixelPin pin{width,height,expectedSha};
+        if(!nfs_slideshow::inflatePixels(compressed,bytes,pin,rgba) ||
+           !validPixels(width,height,rgba))return {};
+        // The decoder verified this exact buffer. Move it into immutable ownership.
+        return std::shared_ptr<const FooterImage>(
+            new FooterImage(width,height,std::move(rgba),expectedSha));
+    }catch(...){return {};}
+}
+
 // Generated private pins are trusted; the resource supplies pixels only, never routing.
 struct ResourcePin {
     uint64_t offset;
@@ -42,14 +56,13 @@ inline std::shared_ptr<const Catalog> loadResource(
         if(std::memcmp(header,expected,16))return {};
         std::vector<ImagePtr> images;images.reserve(count);
         for(size_t k=0;k<count;++k){
-            const auto&p=pins[k];std::vector<unsigned char> compressed(p.bytes),rgba;
+            const auto&p=pins[k];std::vector<unsigned char> compressed(p.bytes);
             if(!stream.read(reinterpret_cast<char*>(compressed.data()),p.bytes))return {};
             Digest actual{};
             if(!nfs_texture_sha256(compressed.data(),compressed.size(),actual.data())||
                actual!=p.compressedSha)return {};
-            const nfs_slideshow::PixelPin pixelPin{p.width,p.height,p.rgbaSha};
-            if(!nfs_slideshow::inflatePixels(compressed.data(),compressed.size(),pixelPin,rgba))return {};
-            auto image=FooterImage::create(p.width,p.height,std::move(rgba),p.rgbaSha);
+            auto image=FooterImage::decode(p.width,p.height,compressed.data(),
+                                           compressed.size(),p.rgbaSha);
             if(!image)return {};images.push_back(std::move(image));
         }
         return Catalog::create(images,bindings,byteBudget);
