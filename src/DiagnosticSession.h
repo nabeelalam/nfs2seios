@@ -12,13 +12,16 @@
 #include <string>
 namespace nfs {
 struct DiagnosticSwapIntervals {
-    unsigned count=0,over_18ms=0,over_20ms=0;
+    unsigned count=0,over_60fps_budget=0,over_18ms=0,over_20ms=0;
     unsigned swap_calls=0;
     uint64_t longest_ns=0,swap_total_ns=0,swap_longest_ns=0;
     void observe(const NfsFrameTiming &frame,uint64_t start,uint64_t end,uint64_t epoch){
         if(frame.window_epoch!=epoch || !frame.interval_ns || frame.timestamp_ns<start ||
            frame.timestamp_ns>end || frame.interval_ns>frame.timestamp_ns-start)return;
         ++count;
+        // Round up to whole nanoseconds so timestamp quantization does not count an ideal 60 Hz interval as late.
+        constexpr auto budget_60fps_ns=(1000000000ull+59)/60;
+        if(frame.interval_ns>budget_60fps_ns)++over_60fps_budget;
         if(frame.interval_ns>18000000)++over_18ms;
         if(frame.interval_ns>20000000)++over_20ms;
         if(frame.interval_ns>longest_ns)longest_ns=frame.interval_ns;
@@ -52,7 +55,7 @@ struct DiagnosticSample {
     double display_link_late_callbacks=-1,display_link_max_late_ms=-1;
     double display_link_targets_over_20ms=-1;
     uint64_t game_cpu_id=0, game_cpu_start_ns=0, game_cpu_end_ns=0;
-    double swap_intervals=-1,swap_over_18ms=-1,swap_over_20ms=-1,swap_max_ms=-1;
+    double swap_intervals=-1,swap_over_60fps_budget=-1,swap_over_18ms=-1,swap_over_20ms=-1,swap_max_ms=-1;
     double swap_calls=-1,swap_call_total_ms=-1,swap_call_max_ms=-1;
     double classified_presentations=-1,race_world_presentations=-1;
     double renderer_calls=-1,renderer_queue_ms=-1,renderer_execution_ms=-1,renderer_execution_max_ms=-1,renderer_queue_max_ms=-1;
@@ -147,6 +150,7 @@ inline std::string diagnostic_sample_json(const DiagnosticSample &s){
     out<<",\"race_world_presentations\":";diagnostic_number(out,s.race_world_presentations);
     out<<",\"swap_intervals_count\":";diagnostic_number(out,s.swap_intervals);
     out<<",\"swap_intervals_over_18ms\":";diagnostic_number(out,s.swap_over_18ms);
+    out<<",\"swap_intervals_over_60fps_budget\":";diagnostic_number(out,s.swap_over_60fps_budget);
     out<<",\"swap_intervals_over_20ms\":";diagnostic_number(out,s.swap_over_20ms);
     out<<",\"swap_interval_max_ms\":";diagnostic_number(out,s.swap_max_ms);
     out<<",\"swap_calls_count\":";diagnostic_number(out,s.swap_calls);

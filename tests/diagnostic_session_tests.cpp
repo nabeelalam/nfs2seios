@@ -69,6 +69,10 @@ int main(){
     intervals.observe({5,180000000,30000000,4,5000000},100000000,200000000,3);
     CHECK(intervals.count==2 && intervals.over_18ms==2 && intervals.over_20ms==1 && intervals.longest_ns==30000000);
     CHECK(intervals.swap_calls==2 && intervals.swap_total_ns==13000000 && intervals.swap_longest_ns==9000000);
+    nfs::DiagnosticSwapIntervals deadline;
+    deadline.observe({1,140000000,16666667,3,0},100000000,200000000,3);
+    deadline.observe({2,160000000,16666668,3,0},100000000,200000000,3);
+    CHECK(deadline.count==2 && deadline.over_60fps_budget==1 && deadline.over_18ms==0);
     nfs::DiagnosticSample sample;sample.cores.count=64;
     for(unsigned i=0;i<64;++i){sample.cores.valid[i]=true;sample.cores.percent[i]=double(i)*100/63;}
     sample.fps=60;sample.game_cpu_ms=12.25;sample.game_cpu_id=42;sample.battery_percent=53;
@@ -113,6 +117,8 @@ int main(){
     CHECK(line.find("\"renderer_calls_interval\":null")!=std::string::npos);
     CHECK(line.find("\"foreground_event_pumps_interval\":null")!=std::string::npos);
     CHECK(line.find("\"swap_intervals_count\":null")!=std::string::npos);
+    CHECK(line.find("\"swap_intervals_over_60fps_budget\":null")!=std::string::npos);
+    sample.swap_over_60fps_budget=deadline.over_60fps_budget;
     sample.swap_intervals=2;sample.swap_over_18ms=2;sample.swap_over_20ms=1;sample.swap_max_ms=30;
     sample.swap_calls=2;sample.swap_call_total_ms=13;sample.swap_call_max_ms=9;
     sample.renderer_calls=160;sample.renderer_queue_ms=7.25;sample.renderer_execution_ms=11.5;
@@ -125,6 +131,7 @@ int main(){
     CHECK(render.find("\"display_link_mean_target_ms\":16.6667")!=std::string::npos);
     CHECK(render.find("\"display_link_targets_over_20ms\":1.0000")!=std::string::npos);
     CHECK(render.find("\"swap_intervals_over_18ms\":2.0000")!=std::string::npos);
+    CHECK(render.find("\"swap_intervals_over_60fps_budget\":1.0000")!=std::string::npos);
     CHECK(render.find("\"swap_interval_max_ms\":30.0000")!=std::string::npos);
     CHECK(render.find("\"swap_call_total_ms\":13.0000")!=std::string::npos);
     CHECK(render.find("\"renderer_calls_interval\":160.0000")!=std::string::npos);

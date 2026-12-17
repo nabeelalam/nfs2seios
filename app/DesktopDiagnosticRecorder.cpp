@@ -136,6 +136,7 @@ struct DesktopDiagnosticRecorder::Impl {
   if(sample_rows && snapshot.window_epoch==swap_epoch && snapshot.dropped_total==swap_drops){
    s.swap_intervals=swap_intervals.count;
    s.swap_over_18ms=swap_intervals.over_18ms;
+   s.swap_over_60fps_budget=swap_intervals.over_60fps_budget;
    s.swap_over_20ms=swap_intervals.over_20ms;
    if(swap_intervals.count)s.swap_max_ms=double(swap_intervals.longest_ns)/1e6;
    if(swap_intervals.swap_calls){

@@ -158,11 +158,16 @@ class SummaryTests(unittest.TestCase):
 
         rows = [row(0, 0, 50), row(1, 0, 5), row(2, 30, 50), row(3, 30, 50),
                 row(4, 0, 50), row(5, 0, 10), row(6, 0)]
+        for idx, misses in ((1, 20), (3, 50), (5, 51)):
+            rows[idx]["swap_intervals_over_60fps_budget"] = misses
         cadence = summary.summarize(fixture(rows))["stable_interval_comparison"]["off"]
         self.assertEqual(cadence["unlocked_observed_swap_intervals"], 100)
         self.assertAlmostEqual(cadence["unlocked_swap_fraction_over_18ms"], 0.15)
+        self.assertEqual(cadence["unlocked_60fps_budget_swap_intervals"], 50)
+        self.assertEqual(cadence["unlocked_swap_fraction_over_60fps_budget"], 0.4)
         old_log = summary.summarize(fixture([row(0, 0), row(1, 0)]))
         self.assertIsNone(old_log["stable_interval_comparison"]["off"]["unlocked_swap_fraction_over_18ms"])
+        self.assertIsNone(old_log["stable_interval_comparison"]["off"]["unlocked_swap_fraction_over_60fps_budget"])
 
     def test_race_world_comparison_excludes_menu_and_mixed_samples(self):
         rows = [dict(sample(i), interval_s=1, classified_presentations=float(classified),
@@ -295,6 +300,7 @@ class SummaryTests(unittest.TestCase):
                                  race_world_presentations=count if race and tag_world else 0,
                                  swap_intervals_count=count,
                                  swap_intervals_over_18ms=count if race and power else 0,
+                                 swap_intervals_over_60fps_budget=count if power else count // 2,
                                  renderer_calls_interval=count * (3 if race else 99),
                                  race_texture_slots=4 if race and power else 0,
                                  race_texture_batches=count * 2 if race and power else 0,
@@ -311,6 +317,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["render_size"], (800, 450))
         self.assertEqual(result["low_power_on_minus_off"]["median_sample_fps"], -15)
         self.assertEqual(result["low_power_on_minus_off"]["fraction_swaps_over_18ms"], 1)
+        self.assertEqual(result["low_power_on_minus_off"]["fraction_swaps_over_60fps_budget"], 0.5)
         self.assertIsNone(result["low_power_on_minus_off"]["median_game_cpu_ms"])
         race_on = result["low_power_on"]["race_world_interval_comparison"]["on"]
         self.assertEqual(race_on["renderer_calls_per_presentation"], 3)

@@ -115,6 +115,7 @@ def main_wait_metrics(rows):
 def stable_interval_metrics(rows):
     slow = total = 0
     unlocked_swaps = unlocked_slow = 0
+    deadline_swaps = deadline_misses = 0
     pacing_samples = slow_samples = 0
     hitch_samples = hitch_observations = 0
     previous_slow_end = None
@@ -143,6 +144,11 @@ def stable_interval_metrics(rows):
                 and number(swaps) and number(late_unlocked, swaps)):
             unlocked_swaps += swaps
             unlocked_slow += late_unlocked
+        missed_deadline = row.get("swap_intervals_over_60fps_budget")
+        if (type(row.get("frame_limit")) is int and row["frame_limit"] == 0
+                and number(swaps) and number(missed_deadline, swaps)):
+            deadline_swaps += swaps
+            deadline_misses += missed_deadline
         interval = row.get("interval_s")
         elapsed = row.get("elapsed_s")
         pumps = row.get("foreground_event_pumps_interval")
@@ -220,6 +226,8 @@ def stable_interval_metrics(rows):
         "swap_fraction_over_20ms": slow / total if total else None,
         "unlocked_observed_swap_intervals": unlocked_swaps,
         "unlocked_swap_fraction_over_18ms": unlocked_slow / unlocked_swaps if unlocked_swaps else None,
+        "unlocked_60fps_budget_swap_intervals": deadline_swaps,
+        "unlocked_swap_fraction_over_60fps_budget": deadline_misses / deadline_swaps if deadline_swaps else None,
         "unlocked_pacing_samples": pacing_samples,
         "unlocked_majority_slow_sample_fraction": slow_samples / pacing_samples if pacing_samples else None,
         "unlocked_longest_majority_slow_run_s": round(longest_slow_run, 3) if pacing_samples else None,
@@ -575,6 +583,7 @@ def compare_power_sessions(normal, low_power):
             **{key: pacing[key] for key in (
                 "main_wait_calls_per_second", "main_wait_elapsed_ms_per_call", "main_wait_max_ms",
                 "main_wait_timed_out_fraction", "main_wait_handled_source_fraction")},
+            "fraction_swaps_over_60fps_budget": pacing["unlocked_swap_fraction_over_60fps_budget"],
             "fraction_swaps_over_18ms": pacing["unlocked_swap_fraction_over_18ms"],
             "majority_slow_sample_fraction": pacing["unlocked_majority_slow_sample_fraction"],
             "longest_majority_slow_run_s": pacing["unlocked_longest_majority_slow_run_s"],
