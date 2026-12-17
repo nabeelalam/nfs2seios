@@ -153,6 +153,7 @@ struct DesktopDiagnosticRecorder::Impl {
   if(s.process_ms>=0&&s.interval>0&&s.logical_cores)s.app_cpu_percent=s.process_ms/(s.interval*10*s.logical_cores);
   process=pc;main=mc;last=now;next=now+1000000000ull;
   const auto renderer=take_renderer_timing();
+  if(s.interval>0 && sample_rows>0)s.race_swap_async_callbacks=double(renderer.race_swap_async_callbacks);
   if(renderer.calls){
    s.renderer_calls=double(renderer.calls);
    s.renderer_queue_ms=double(renderer.queue_ns)/1e6;

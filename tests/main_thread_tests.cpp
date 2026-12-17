@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "MainThreadHarness.h"
 #include "FramePresentation.h"
+#include "SwapWake.h"
 #include <atomic>
 #include <cstdio>
 #include <stdexcept>
@@ -120,6 +121,22 @@ int main(){
     auto stop_result=stopped.get_future();CHECK(stop_result.wait_for(std::chrono::milliseconds(20))==std::future_status::timeout);
     paused_control.stop=true;nfs::wake_worker_waits();CHECK(stop_result.get());cancelled.join();
     nfs::run_on_main([](void *){nfs::suspend_renderer(false);},nullptr);
+    // A delayed swap wake may service only its own FIFO endpoint.
+    std::atomic<bool> wake_pending{false};
+    auto wake=std::make_unique<nfs::SwapWake>(wake_pending);
+    CHECK(wake->reserve());
+    nfs::SwapWake occupied(wake_pending);
+    CHECK(!occupied.reserve());
+    std::vector<int> swap_order;
+    nfs::renderer_command([&]{swap_order.push_back(1);return 0;});
+    auto swap=nfs::submit_renderer_ticket([&]{swap_order.push_back(2);return 0;});
+    wake->bind(swap);
+    nfs::renderer_command([&]{swap_order.push_back(3);return 0;});
+    nfs::run_on_main(nfs::SwapWake::service,wake.release());
+    CHECK(!wake_pending && (swap_order==std::vector<int>{1,2}));
+    nfs::finish_renderer_ticket(swap);
+    nfs::flush_renderer_commands();
+    CHECK((swap_order==std::vector<int>{1,2,3}));
     // Permanent retirement: full queue under suspension, pending barrier,
     // captured ownership released, no graphics callbacks executed.
     nfs::run_on_main([](void *){nfs::suspend_renderer(true);},nullptr);
@@ -143,9 +160,11 @@ int main(){
     CHECK(rejected.get_future().get());wrong.join();CHECK(!ran);
     const auto timing=nfs::take_renderer_timing();
     CHECK(timing.calls>=100 && timing.queue_ns>0 && timing.execution_ns>0);
+    CHECK(timing.race_swap_async_callbacks==1);
     CHECK(timing.execution_max_ns>0 && timing.execution_max_ns<=timing.execution_ns);
     CHECK(timing.queue_max_ns>0 && timing.queue_max_ns<=timing.queue_ns);
     const auto cleared=nfs::take_renderer_timing();
     CHECK(cleared.calls==0 && cleared.queue_ns==0 && cleared.execution_ns==0 && cleared.execution_max_ns==0 && cleared.queue_max_ns==0);
+    CHECK(cleared.race_swap_async_callbacks==0);
     std::puts("PASS: render owner, synchronous results, nested calls, exception transport, borrowed storage cancellation, suspended/queued render deferral, live lifecycle dispatch, cancellation wake and wrong-thread rejection");
 }

@@ -157,6 +157,7 @@ static NSURL *recording_folder(){
     if(sample.interval>0 && !powerChanged){sample.main_wait_valid=true;sample.main_wait=waits;}
     const auto render=nfs::take_renderer_timing();
     if(sample.interval>0 && !powerChanged){
+        sample.race_swap_async_callbacks=double(render.race_swap_async_callbacks);
         sample.renderer_calls=double(render.calls);
         sample.renderer_queue_ms=double(render.queue_ns)/1e6;
         sample.renderer_execution_ms=double(render.execution_ns)/1e6;

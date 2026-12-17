@@ -59,7 +59,7 @@ struct DiagnosticSample {
     double swap_calls=-1,swap_call_total_ms=-1,swap_call_max_ms=-1;
     double classified_presentations=-1,race_world_presentations=-1;
     double renderer_calls=-1,renderer_queue_ms=-1,renderer_execution_ms=-1,renderer_execution_max_ms=-1,renderer_queue_max_ms=-1;
-    double race_texture_slots=-1,race_texture_batches=-1;
+    double race_texture_slots=-1,race_texture_batches=-1,race_swap_async_callbacks=-1;
     double process_ms=-1,main_ms=-1,app_cpu_percent=-1,ram_mb=-1;
     double foreground_event_pumps=-1;
     bool main_wait_valid=false;MainWaitTiming main_wait{};
@@ -163,6 +163,7 @@ inline std::string diagnostic_sample_json(const DiagnosticSample &s){
     out<<",\"renderer_queue_max_ms\":";diagnostic_number(out,s.renderer_queue_max_ms);
     out<<",\"race_texture_slots\":";diagnostic_number(out,s.race_texture_slots);
     out<<",\"race_texture_batches\":";diagnostic_number(out,s.race_texture_batches);
+    out<<",\"race_swap_async_callbacks\":";diagnostic_number(out,s.race_swap_async_callbacks);
     out<<",\"process_cpu_ms_interval\":";diagnostic_number(out,s.process_ms);
     out<<",\"main_cpu_ms_interval\":";diagnostic_number(out,s.main_ms);
     out<<",\"foreground_event_pumps_interval\":";diagnostic_number(out,s.foreground_event_pumps);

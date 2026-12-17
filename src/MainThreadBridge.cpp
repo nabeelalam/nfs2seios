@@ -17,6 +17,7 @@ constexpr uint64_t fallback_observed=1,batching_observed=2;
 constexpr uint64_t batch_mode_mask=fallback_observed|batching_observed;
 constexpr unsigned batch_count_shift=2;
 std::atomic<uint64_t> race_texture_activity{0};
+std::atomic<uint64_t> race_swap_async_callbacks{0};
 void observe_max(std::atomic<uint64_t> &peak,uint64_t value){
     auto previous=peak.load(std::memory_order_relaxed);
     while(value>previous && !peak.compare_exchange_weak(previous,value,std::memory_order_relaxed)){}
@@ -43,6 +44,7 @@ RendererTiming take_renderer_timing(){
     result.execution_ns=render_execution_ns.exchange(0,std::memory_order_relaxed);
     result.execution_max_ns=render_execution_max_ns.exchange(0,std::memory_order_relaxed);
     result.queue_max_ns=render_queue_max_ns.exchange(0,std::memory_order_relaxed);
+    result.race_swap_async_callbacks=race_swap_async_callbacks.exchange(0,std::memory_order_relaxed);
     const auto activity=race_texture_activity.exchange(0,std::memory_order_relaxed);
     const auto mode=activity&batch_mode_mask;
     result.race_texture_batches=activity>>batch_count_shift;
@@ -133,6 +135,44 @@ void MainThreadBridge::finish_command(const std::shared_ptr<Command> &target,boo
     {std::lock_guard<std::mutex> lock(command_mutex);if(!target->completed)throw std::logic_error("Renderer drain returned before command completion");failure=target->failure;}
     if(failure)std::rethrow_exception(failure);
 }
+struct MainThreadBridge::AsyncTicket {
+    std::weak_ptr<const unsigned char> owner_identity;
+    std::shared_ptr<Command> command;
+};
+
+MainThreadBridge::RendererTicket MainThreadBridge::submit_renderer_ticket(std::function<int32_t()> operation){
+    check_worker_stop();
+    if(std::this_thread::get_id()==owner)return {};
+    auto ticket=std::make_shared<AsyncTicket>();
+    ticket->owner_identity=renderer_identity;
+    ticket->command=append_command(std::move(operation));
+    return ticket;
+}
+void MainThreadBridge::finish_renderer_ticket(const RendererTicket& ticket){
+    if(!ticket || ticket->owner_identity.lock()!=renderer_identity)
+        throw std::invalid_argument("Renderer ticket has no matching owner");
+    finish_command(ticket->command,false);
+}
+bool MainThreadBridge::service_renderer_ticket(const RendererTicket& ticket){
+    if(std::this_thread::get_id()!=owner || command_depth || !ticket || ticket->owner_identity.lock()!=renderer_identity)return false;
+    {
+        std::lock_guard<std::mutex> lock(renderer_mutex);
+        if(renderer_suspended || renderer_retired.load())return false;
+    }
+    // The ticket bounds the drain. Later frame commands stay queued. Failure is
+    // retained on this command for the submitting worker to observe.
+    {
+        std::lock_guard<std::mutex> lock(command_mutex);
+        if(ticket->command->completed)return false;
+    }
+    drain_commands(ticket->command);
+    if(render_timing_enabled.load(std::memory_order_relaxed)){
+        std::lock_guard<std::mutex> lock(command_mutex);
+        if(!ticket->command->failure)race_swap_async_callbacks.fetch_add(1,std::memory_order_relaxed);
+    }
+    return true;
+}
+
 int32_t MainThreadBridge::renderer_barrier(std::function<int32_t()> operation){
     check_worker_stop();
     // Nested owner calls retain the existing immediate semantics. They cannot
@@ -245,6 +285,17 @@ void enqueue_renderer(std::function<int32_t()> operation){if(!active)throw std::
 OwnedRendererAcceptance enqueue_owned_renderer(std::function<int32_t()> operation){
     if(!active)throw std::logic_error("Main-thread runtime unbound");
     return active->enqueue_owned_renderer(std::move(operation));
+}
+MainThreadBridge::RendererTicket submit_renderer_ticket(std::function<int32_t()> operation){
+    if(!active)throw std::logic_error("Main-thread runtime unbound");
+    return active->submit_renderer_ticket(std::move(operation));
+}
+void finish_renderer_ticket(const MainThreadBridge::RendererTicket& ticket){
+    if(!active)throw std::logic_error("Main-thread runtime unbound");
+    active->finish_renderer_ticket(ticket);
+}
+bool service_renderer_ticket(const MainThreadBridge::RendererTicket& ticket){
+    return active && active->service_renderer_ticket(ticket);
 }
 void flush_renderer_commands(){renderer_barrier([]{return 0;});}
 void run_renderer_on_main(MainTask task,void *context){if(!task)throw std::invalid_argument("Missing renderer operation");renderer_barrier([=]{task(context);return 0;});}

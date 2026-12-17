@@ -149,10 +149,24 @@ loc_4807CC:
     },
     'renderer': {
         'GlideBridge.cpp': [
+            (r'''extern "C" int32_t grBufferSwap(int32_t arg0) {
+ nfs_wait_frame_slot();
+''', r'''extern "C" int32_t grBufferSwap(int32_t arg0) {
+ nfs_wait_frame_slot();
+#if defined(NFS_ENABLE_RACE_SWAP_OVERLAP)
+ if(try_overlap(arg0))return 0;
+#endif
+'''),
             (r"""#include "GuestAccess.h"
 #include "NativeGlide.h"
 """, r"""#include "hd/AdaptiveRaceTarget.h"
 #include "MainThreadBridge.h"
+#if defined(NFS_ENABLE_RACE_SWAP_OVERLAP)
+#include "NativeGlide.h"
+#undef true
+#undef false
+#include "RaceSwapOverlap.h"
+#endif
 namespace {
 nfs::AdaptiveRaceTarget raceTarget;
 int readExtent(nfs::AdaptiveRaceExtent size,int *width,int *height){
@@ -166,6 +180,9 @@ extern "C" int nfs_adaptive_race_admitted_target(int *width,int *height){return 
 extern "C" void nfs_adaptive_race_release_target(void){raceTarget.commit({});}
 extern "C" void nfs_adaptive_race_replace_wide_target(int width,int height);
 extern "C" void nfs_adaptive_race_begin_race_frame(){
+#if defined(NFS_ENABLE_RACE_SWAP_OVERLAP)
+    raceFrameStarted=true;
+#endif
     const auto desired=raceTarget.offered();
     if(desired==raceTarget.active())return;
     nfs::renderer_operation([desired]{

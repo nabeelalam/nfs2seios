@@ -92,6 +92,11 @@ def main():
         raise ValueError('Adaptive race input must be boolean')
     if adaptive == 'true' and not classic:
         raise ValueError('Adaptive race requires the classic prepared sources')
+    overlap = os.environ.get('NFS_RACE_SWAP_OVERLAP_REQUESTED', 'false')
+    if overlap not in {'false', 'true'}:
+        raise ValueError('Race swap overlap input must be boolean')
+    if overlap == 'true' and adaptive != 'true':
+        raise ValueError('Race swap overlap requires adaptive race sources')
     horizons = os.environ.get('NFS_BUNDLED_HORIZONS_REQUESTED', 'false')
     if horizons not in {'false', 'true'}:
         raise ValueError('Bundled horizons input must be boolean')
@@ -139,7 +144,8 @@ def main():
         prepare_trial(ROOT / engine, ROOT / pair)
         engine = (pair / 'engine').as_posix()
         trial_runtime = (pair / 'runtime').as_posix()
-    values={'NFS_CLASSIC_UI':'ON'if classic else'OFF','NFS_CLASSIC_DEFER_OWNER_TEMPLATE':'ON'if classic else'OFF','NFS_CI_ENGINE_SOURCE':engine,'NFS_CI_RENDERER_SOURCE':renderer,'NFS_CLASSIC_ASSET_MANIFEST_SHA256':fingerprint,'NFS_CLASSIC_SLIDESHOW_METADATA_SHA256':metadata_fingerprint}
+    values={'NFS_ENABLE_RACE_SWAP_OVERLAP':'ON' if overlap == 'true' else 'OFF',
+            'NFS_CLASSIC_UI':'ON'if classic else'OFF','NFS_CLASSIC_DEFER_OWNER_TEMPLATE':'ON'if classic else'OFF','NFS_CI_ENGINE_SOURCE':engine,'NFS_CI_RENDERER_SOURCE':renderer,'NFS_CLASSIC_ASSET_MANIFEST_SHA256':fingerprint,'NFS_CLASSIC_SLIDESHOW_METADATA_SHA256':metadata_fingerprint}
     values['NFS_TRANSFORM_TRIAL_DIR'] = trial_runtime
     values.update(NFS_CLASSIC_SLIDESHOW_PANORAMA_SHA256=panorama['sha256']if panorama else'',
                   NFS_CLASSIC_SLIDESHOW_PANORAMA_BYTES=str(panorama['fileBytes'])if panorama else'0')
